@@ -162,6 +162,19 @@ def fields_geojson(
     return FeatureCollection(features=[r["feature"] for r in rows])
 
 
+def _has_forecast(conn: Connection, field_id: int) -> bool:
+    """False until a forecast run has built its marts, and for fields the run leaves out."""
+    built = fetch_one(conn, "select to_regclass('marts.fct_field_model_card') is not null as ok")
+    if not built or not built["ok"]:
+        return False
+    card = fetch_one(
+        conn,
+        "select 1 as found from marts.fct_field_model_card where field_id = %(id)s",
+        {"id": field_id},
+    )
+    return card is not None
+
+
 @router.get("/{field_id}", response_model=FieldDetail, response_model_by_alias=True)
 def get_field(field_id: int, conn: Conn) -> FieldDetail:
     row = fetch_one(conn, f"select * from ({FIELD_SQL}) as f where f.id = %(id)s", {"id": field_id})
@@ -182,6 +195,7 @@ def get_field(field_id: int, conn: Conn) -> FieldDetail:
     )
     return FieldDetail(
         **_to_summary(row).model_dump(),
+        has_forecast=_has_forecast(conn, field_id),
         discovery_year=row["discovery_year"],
         area_km2=row["area_km2"],
         first_production_month=row["first_production_month"],

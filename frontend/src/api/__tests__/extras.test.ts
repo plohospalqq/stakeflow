@@ -581,6 +581,28 @@ describe('withAskPreview', () => {
     expect(answer).toMatchObject({ matched: true, preview: 'aiOff' });
   });
 
+  it('asks the server once whether Ask is set up, and never posts a question if it is not', async () => {
+    const ask = vi.fn<ExtrasApi['ask']>(() => Promise.reject(new Error('must not be called')));
+    const askStatus = vi.fn<ExtrasApi['askStatus']>(() =>
+      Promise.resolve({ available: false, code: 'llm_not_configured' }),
+    );
+    const api = withAskPreview({ ...createExtras(getJson, postJson), ask, askStatus });
+    expect((await api.ask('Top 10 gas fields in 2025')).preview).toBe('aiOff');
+    expect((await api.ask('Who owns the most of Johan Castberg?')).preview).toBe('aiOff');
+    expect(ask).not.toHaveBeenCalled();
+    expect(askStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('still asks when the status check itself fails', async () => {
+    const ask = vi.fn<ExtrasApi['ask']>(() =>
+      Promise.reject(new ApiError(503, '/ask', 'llm_unavailable')),
+    );
+    const askStatus = () => Promise.reject(new ApiError(500, '/ask/status'));
+    const api = withAskPreview({ ...createExtras(getJson, postJson), ask, askStatus });
+    expect((await api.ask('Top 10 gas fields in 2025')).preview).toBe('unavailable');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it('stops asking a server without a key', async () => {
     const ask = vi.fn<ExtrasApi['ask']>(() =>
       Promise.reject(new ApiError(503, '/ask', 'llm_not_configured')),

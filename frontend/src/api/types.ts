@@ -99,6 +99,8 @@ export interface FieldDetail extends FieldSummary {
   firstProductionMonth: Month | null;
   lastProductionMonth: Month | null;
   factpageUrl: string | null;
+  /** False for fields the forecast run leaves out (not producing yet, or long shut down). */
+  hasForecast: boolean;
   currentOwners: Owner[];
 }
 

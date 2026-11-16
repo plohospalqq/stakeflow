@@ -371,6 +371,10 @@ export function createExtras(get: JsonGetter, post: JsonPoster): ExtrasApi {
     async ask(question) {
       return mapAskAnswer(await post<Schemas['AskAnswer']>('/ask', { question }));
     },
+    async askStatus() {
+      const status = await get<Schemas['AskStatus']>('/ask/status');
+      return { available: status.available, code: status.code };
+    },
     async askTables() {
       const list = await get<Schemas['AskTable'][]>('/ask/tables');
       return list.map((t) => ({ name: t.name, description: t.description }));

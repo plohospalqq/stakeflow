@@ -43,6 +43,19 @@ def test_503_with_a_clear_error_when_no_api_key(api, monkeypatch):
     assert "ANTHROPIC_API_KEY" in detail["message"]
 
 
+def test_status_says_why_ask_is_off_without_asking_anything(api, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert api.get("/ask/status").json() == {"available": False, "code": "llm_not_configured"}
+
+    monkeypatch.delenv("STAKEFLOW_READER_PASSWORD", raising=False)
+    app.dependency_overrides[get_llm] = lambda: FakeAnthropic()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    assert api.get("/ask/status").json()["code"] == "reader_not_configured"
+
+    monkeypatch.setenv("STAKEFLOW_READER_PASSWORD", "reader")
+    assert api.get("/ask/status").json() == {"available": True, "code": None}
+
+
 def test_blank_api_key_counts_as_missing(api, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "  ")
     response = api.post("/ask", json={"question": "Top 10 gas fields in 2025"})

@@ -44,6 +44,14 @@ def test_field_forecast_has_a_range_and_a_model_card(api):
     assert body["events"] == []
 
 
+def test_field_detail_says_whether_there_is_a_forecast(api):
+    assert api.get(f"/fields/{sverdrup_id(api)}").json()["hasForecast"] is True
+    approved = api.get("/fields", params={"status": "Approved for production"}).json()
+    never_produced = next(f for f in approved if f["latest"] is None)
+    assert api.get(f"/fields/{never_produced['id']}").json()["hasForecast"] is False
+    assert api.get(f"/fields/{never_produced['id']}/forecast").status_code == 404
+
+
 def test_field_without_a_forecast_is_404(api):
     assert api.get("/fields/1/forecast").status_code == 404
     assert api.get("/fields/not-a-number/forecast").status_code == 422

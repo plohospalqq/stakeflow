@@ -83,7 +83,7 @@ export default function FieldDetail() {
   const field = useField(id);
   const latestMonth = freshness.data?.latestMonth;
   const history = useFieldHistory(id, field.data?.firstProductionMonth, latestMonth);
-  const forecast = useFieldForecast(id);
+  const forecast = useFieldForecast(id, field.data?.hasForecast);
   const ownership = useFieldOwnership(id);
 
   const historyData = useMemo(() => history.data ?? [], [history.data]);
@@ -150,8 +150,10 @@ export default function FieldDetail() {
   const in12 = forecast.data?.points[12];
   const forecastEnd = forecast.data?.points[forecast.data.points.length - 1]?.month;
   const forecastSample = isSample('forecast');
-  // No model card: the field has not produced for two years. Not an error worth retrying.
-  const noModel = forecast.isError && isNotFound(forecast.error);
+  // No model card (the field has not produced for two years, or not yet). The field says so
+  // itself, so no request is made that could only fail; a 404 still means the same.
+  const noModel =
+    field.data?.hasForecast === false || (forecast.isError && isNotFound(forecast.error));
   const digits = units.digits;
   const spark = historyData.slice(-24).map((h) => units.fromMonth(h.oeSm3, h.month));
   const compact = !isDesktop;
@@ -328,7 +330,13 @@ export default function FieldDetail() {
           label={
             in12 ? t(m.field.forecastIn, { month: formatMonth(in12.month) }) : m.field.forecast12
           }
-          value={forecast.isPending ? null : in12 ? units.fromMonth(in12.p50, in12.month) : 0}
+          value={
+            field.isPending || forecast.isLoading
+              ? null
+              : in12
+                ? units.fromMonth(in12.p50, in12.month)
+                : 0
+          }
           unit={units.label}
           format={(v) => units.format(v)}
           compact={compact}

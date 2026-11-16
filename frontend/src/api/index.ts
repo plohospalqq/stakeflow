@@ -29,22 +29,36 @@ export const core: CoreApi & ShelfSummaryApi = {
 const mockExtras = createMockExtras(core);
 const httpExtras = createExtras(getJson, postJson);
 
+const AI_OFF = 'llm_not_configured';
+
 /**
- * A 503 from Ask means the server has no AI key (or the AI or the read-only role is down): the
- * prepared examples answer instead, each marked with the reason. Any other error stays an error.
- * A missing key will not appear mid-session, so after the first such answer Ask stops asking.
+ * Without an AI key (or with the AI or the read-only role down) the prepared examples answer
+ * instead, each marked with the reason. The server is asked once whether Ask is set up, so a
+ * server without a key never gets a question it can only refuse with a 503; if that check
+ * itself fails, or the AI goes down later, the 503 from Ask says the same. A missing key will
+ * not appear mid-session, so after the first such answer Ask stops asking. Any other error
+ * stays an error.
  */
 export function withAskPreview(api: ExtrasApi): ExtrasApi {
   let aiOff = false;
+  let checked: Promise<void> | null = null;
+  const check = () =>
+    (checked ??= api.askStatus().then(
+      (status) => {
+        aiOff = !status.available && status.code === AI_OFF;
+      },
+      () => undefined,
+    ));
   return {
     ...api,
     async ask(question) {
+      await check();
       if (aiOff) return answerQuestion(question, 'aiOff');
       try {
         return await api.ask(question);
       } catch (error) {
         if (!isUnavailable(error)) throw error;
-        aiOff = error.code === 'llm_not_configured';
+        aiOff = error.code === AI_OFF;
         return answerQuestion(question, aiOff ? 'aiOff' : 'unavailable');
       }
     },

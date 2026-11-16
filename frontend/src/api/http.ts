@@ -183,6 +183,7 @@ export function mapField(f: Schemas['FieldSummary']): FieldSummary {
 export function mapFieldDetail(f: Schemas['FieldDetail']): FieldDetail {
   return {
     ...mapField(f),
+    hasForecast: f.hasForecast,
     discoveryYear: f.discoveryYear,
     areaKm2: f.areaKm2,
     firstProductionMonth: f.firstProductionMonth,

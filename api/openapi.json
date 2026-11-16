@@ -836,6 +836,28 @@
         }
       }
     },
+    "/ask/status": {
+      "get": {
+        "tags": [
+          "ask"
+        ],
+        "summary": "Ask Status",
+        "description": "Whether Ask is set up on this server, without asking it anything.\n\nA page can check this first and show its prepared examples straight away, instead of\nposting a question only to get a 503 back. It checks configuration (the API key and the\nreader role's password), not that the model or the database answer right now.",
+        "operationId": "ask_status_ask_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ask/tables": {
       "get": {
         "tags": [
@@ -2023,6 +2045,32 @@
         ],
         "title": "AskRequest"
       },
+      "AskStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Why Ask is off (the same codes POST /ask answers 503 with); null when it is available."
+          }
+        },
+        "type": "object",
+        "required": [
+          "available",
+          "code"
+        ],
+        "title": "AskStatus"
+      },
       "AskStep": {
         "properties": {
           "label": {
@@ -2462,6 +2510,11 @@
             ],
             "title": "Factpageurl"
           },
+          "hasForecast": {
+            "type": "boolean",
+            "title": "Hasforecast",
+            "description": "Whether GET /fields/{id}/forecast has something: the field produced in the last two\nyears and a forecast run exists. Lets a client skip a request that would be a 404."
+          },
           "currentOwners": {
             "items": {
               "$ref": "#/components/schemas/Owner"
@@ -2486,6 +2539,7 @@
           "firstProductionMonth",
           "lastProductionMonth",
           "factpageUrl",
+          "hasForecast",
           "currentOwners"
         ],
         "title": "FieldDetail"

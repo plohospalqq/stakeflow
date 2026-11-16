@@ -179,11 +179,12 @@ export function useFieldOutlines() {
   });
 }
 
-export function useFieldForecast(id: number) {
+/** `hasForecast` comes from the field itself: false means the request would be a 404. */
+export function useFieldForecast(id: number, hasForecast: boolean | undefined) {
   return useQuery({
     queryKey: queryKeys.fieldForecast(id),
     queryFn: () => extras.fieldForecast(id),
-    enabled: Number.isFinite(id),
+    enabled: Number.isFinite(id) && hasForecast === true,
     retry: retryUnlessNotFound,
   });
 }

@@ -4,12 +4,12 @@ from datetime import date
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from stakeflow_api.ask.service import AskContext, RunQuery, answer_question
 from stakeflow_api.deps import get_ask_context, get_llm, get_query_runner, unavailable
 from stakeflow_api.llm import LLMUnavailable, MessagesClient
-from stakeflow_api.schemas import AskAnswer, AskRequest, AskTable
+from stakeflow_api.schemas import AskAnswer, AskRequest, AskStatus, AskTable
 
 router = APIRouter(tags=["ask"])
 
@@ -49,6 +49,22 @@ def ask(body: AskRequest, client: LLM, run_query: Runner, context: Context) -> A
             "reader_unavailable", "The read-only database role could not connect."
         ) from exc
     return run.answer
+
+
+@router.get("/ask/status", response_model=AskStatus, response_model_by_alias=True)
+def ask_status(request: Request) -> AskStatus:
+    """Whether Ask is set up on this server, without asking it anything.
+
+    A page can check this first and show its prepared examples straight away, instead of
+    posting a question only to get a 503 back. It checks configuration (the API key and the
+    reader role's password), not that the model or the database answer right now.
+    """
+    try:
+        get_llm(request)
+        get_query_runner()
+    except HTTPException as exc:
+        return AskStatus(available=False, code=exc.detail["code"])
+    return AskStatus(available=True, code=None)
 
 
 @router.get("/ask/tables", response_model=list[AskTable], response_model_by_alias=True)

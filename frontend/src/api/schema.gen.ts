@@ -281,6 +281,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/ask/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Ask Status
+     * @description Whether Ask is set up on this server, without asking it anything.
+     *
+     *     A page can check this first and show its prepared examples straight away, instead of
+     *     posting a question only to get a 503 back. It checks configuration (the API key and the
+     *     reader role's password), not that the model or the database answer right now.
+     */
+    get: operations['ask_status_ask_status_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/ask/tables': {
     parameters: {
       query?: never;
@@ -737,6 +761,16 @@ export interface components {
       /** Question */
       question: string;
     };
+    /** AskStatus */
+    AskStatus: {
+      /** Available */
+      available: boolean;
+      /**
+       * Code
+       * @description Why Ask is off (the same codes POST /ask answers 503 with); null when it is available.
+       */
+      code: string | null;
+    };
     /** AskStep */
     AskStep: {
       /** Label */
@@ -860,6 +894,12 @@ export interface components {
       lastProductionMonth: string | null;
       /** Factpageurl */
       factpageUrl: string | null;
+      /**
+       * Hasforecast
+       * @description Whether GET /fields/{id}/forecast has something: the field produced in the last two
+       *     years and a forecast run exists. Lets a client skip a request that would be a 404.
+       */
+      hasForecast: boolean;
       /** Currentowners */
       currentOwners: components['schemas']['Owner'][];
     };
@@ -2273,6 +2313,26 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  ask_status_ask_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AskStatus'];
+        };
       };
     };
   };

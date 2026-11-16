@@ -359,6 +359,7 @@ export const mockCore: CoreApi = {
     const seed = findSeed(id);
     return {
       ...toSummary(seed),
+      hasForecast: true,
       discoveryYear: seed.discoveryYear,
       areaKm2: seed.areaKm2,
       firstProductionMonth: seed.firstProductionMonth,

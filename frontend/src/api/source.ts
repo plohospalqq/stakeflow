@@ -66,6 +66,8 @@ export interface ExtrasApi {
   prices(): Promise<PriceSeries[]>;
   latestPrices(): Promise<LatestPrices>;
   ask(question: string): Promise<AskReply>;
+  /** GET /ask/status: whether Ask is set up on the server, and the reason code if not. */
+  askStatus(): Promise<{ available: boolean; code: string | null }>;
   askTables(): Promise<AskTable[]>;
   sharePrices(companyId: string): Promise<SharePriceSeries>;
   scenarioPresets(): Promise<ScenarioPreset[]>;

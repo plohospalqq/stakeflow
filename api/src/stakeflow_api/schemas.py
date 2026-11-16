@@ -131,6 +131,9 @@ class FieldDetail(FieldSummary):
     first_production_month: date | None
     last_production_month: date | None
     factpage_url: str | None
+    has_forecast: bool
+    """Whether GET /fields/{id}/forecast has something: the field produced in the last two
+    years and a forecast run exists. Lets a client skip a request that would be a 404."""
     current_owners: list[Owner]
 
 
@@ -207,6 +210,12 @@ class AskAnswer(ApiModel):
 class AskTable(ApiModel):
     name: str
     description: str
+
+
+class AskStatus(ApiModel):
+    available: bool
+    code: str | None
+    """Why Ask is off (the same codes POST /ask answers 503 with); null when it is available."""
 
 
 # --- Phase 2: forecasts, nowcasts, the prediction log ------------------------------------

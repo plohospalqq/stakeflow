@@ -454,6 +454,8 @@ export function createMockExtras(core: CoreApi): ExtrasApi {
 
     ask: async (question) => answerQuestion(question, 'offline'),
 
+    askStatus: async () => ({ available: false, code: 'offline' }),
+
     askTables: async () => ASK_TABLES,
 
     ...mockScenarioApi,
