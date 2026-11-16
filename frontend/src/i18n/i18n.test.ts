@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { detectLanguage, parseLang } from '@/stores/language';
-import { DICTS } from './dicts';
+import { dictFor } from './dicts';
 import { en } from './en';
 import { fill, LOCALES, placeholders, pluralize } from './text';
 import { LANGS, type Lang } from './types';
@@ -40,7 +40,7 @@ const boldCount = (text: string) => (text.match(/<b>/g) ?? []).length;
 const source = leaves(en);
 
 describe.each(LANGS.filter((l) => l !== 'en'))('dictionary %s', (lang) => {
-  const dict = leaves(DICTS[lang]);
+  const dict = leaves(dictFor(lang));
 
   it('has exactly the keys of the English source', () => {
     expect([...dict.keys()].sort()).toEqual([...source.keys()].sort());
@@ -68,7 +68,7 @@ describe.each(LANGS.filter((l) => l !== 'en'))('dictionary %s', (lang) => {
   });
 
   it('keeps the full Equinor scope label', () => {
-    const name = DICTS[lang].companyMeta.equinorName;
+    const name = dictFor(lang).companyMeta.equinorName;
     expect(name.startsWith('Equinor (')).toBe(true);
     expect(name).not.toBe(en.companyMeta.equinorName);
   });

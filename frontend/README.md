@@ -45,6 +45,9 @@ One design language, three roles, inspired by Apple's product pages:
 
 No i18n library: `src/i18n/` is a small typed dictionary module.
 
+- English ships with the app; `uk.ts` and `nb.ts` are separate chunks fetched when a reader
+  needs them (`dicts.ts`), which took the first download from 154 to 116 kB gzipped. The app
+  renders once the reader's dictionary has arrived, so there is no flash of English.
 - `en.ts` is the source; `uk.ts` and `nb.ts` are typed against its shape, so a missing or extra
   key is a compile error. A test checks that all three have the same keys, the same
   `{placeholders}` and `<b>` emphasis, and every plural form their language needs (Ukrainian

@@ -6,7 +6,7 @@
  * numbers below are its actual output for Sodir data through Aug 2026. Anything else gets an
  * honest "not yet" reply. Every follow-up offered is a question the preview can answer.
  */
-import { DICTS } from '@/i18n/dicts';
+import { dictFor } from '@/i18n/dicts';
 import { fill, pluralize } from '@/i18n/text';
 import { LANGS, type Lang } from '@/i18n/types';
 import { useLangStore } from '@/stores/language';
@@ -49,7 +49,7 @@ export type ExampleId = (typeof EXAMPLE_IDS)[number];
 
 /** The example questions in a language (the reader's by default). */
 export function exampleQuestions(lang: Lang = useLangStore.getState().lang): string[] {
-  return EXAMPLE_IDS.map((id) => DICTS[lang].ask.examples[id].question);
+  return EXAMPLE_IDS.map((id) => dictFor(lang).ask.examples[id].question);
 }
 
 /** English, for tests and anything that needs a fixed wording. */
@@ -267,11 +267,14 @@ function normalise(text: string): string {
   return text.toLocaleLowerCase('nb-NO').replace(/[’']/g, '').trim();
 }
 
-/** An example question in any language, word for word, or the English keywords in free text. */
+/**
+ * An example question in any language loaded so far, word for word, or the English keywords in
+ * free text.
+ */
 function findCanned(question: string): Canned | undefined {
   const q = normalise(question);
   const asked = (c: Canned) =>
-    LANGS.some((lang) => normalise(DICTS[lang].ask.examples[c.id].question) === q);
+    LANGS.some((lang) => normalise(dictFor(lang).ask.examples[c.id].question) === q);
   return (
     CANNED.find(asked) ?? CANNED.find((c) => c.keywords.every((k) => q.includes(normalise(k))))
   );
@@ -281,7 +284,7 @@ function findCanned(question: string): Canned | undefined {
 function followUpsFor(current: Canned | undefined, lang: Lang): string[] {
   return CANNED.filter((c) => c !== current)
     .slice(0, 3)
-    .map((c) => DICTS[lang].ask.examples[c.id].question);
+    .map((c) => dictFor(lang).ask.examples[c.id].question);
 }
 
 /**
@@ -293,7 +296,7 @@ export function answerQuestion(
   preview: AskPreviewReason,
   lang: Lang = useLangStore.getState().lang,
 ): AskReply {
-  const words = DICTS[lang].ask;
+  const words = dictFor(lang).ask;
   const match = findCanned(question);
   if (match) {
     const { id, keywords: _keywords, tables, ...numbers } = match;

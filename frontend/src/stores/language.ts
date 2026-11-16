@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DICTS } from '@/i18n/dicts';
+import { dictFor, isLoaded, loadDict } from '@/i18n/dicts';
 import { LOCALES } from '@/i18n/text';
 import type { Lang } from '@/i18n/types';
 import { setFormatLocale } from '@/lib/format';
@@ -33,7 +33,7 @@ export function detectLanguage(): Lang {
 
 /** Formatters and <html lang> switch before React re-renders, so no frame shows a mix. */
 function applyLang(lang: Lang): void {
-  setFormatLocale(LOCALES[lang], DICTS[lang].format);
+  setFormatLocale(LOCALES[lang], dictFor(lang).format);
   document.documentElement.lang = lang;
 }
 
@@ -45,11 +45,25 @@ interface LangState {
 const initial = detectLanguage();
 applyLang(initial);
 
+/** The reader's dictionary; main.tsx waits for it before the first render, so no English flash. */
+export const initialDictionary = loadDict(initial).then(() => applyLang(initial));
+
+// The language asked for last: a slow dictionary must not override a later choice.
+let wanted = initial;
+
 export const useLangStore = create<LangState>((set) => ({
   lang: initial,
+  /** Switches at once when the dictionary is here, otherwise as soon as it has arrived. */
   setLang: (lang) => {
-    applyLang(lang);
+    wanted = lang;
     writeStorage(LANG_STORAGE_KEY, lang);
-    set({ lang });
+    const apply = () => {
+      if (wanted !== lang) return;
+      applyLang(lang);
+      set({ lang });
+    };
+    if (isLoaded(lang)) apply();
+    // Offline or a failed download: the app stays in the language it is in.
+    else void loadDict(lang).then(apply, () => undefined);
   },
 }));

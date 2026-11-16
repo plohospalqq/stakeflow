@@ -2,6 +2,12 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, vi } from 'vitest';
+import { loadDict } from '@/i18n/dicts';
+import { LANGS } from '@/i18n/types';
+
+// Dictionaries other than English load on demand in the app; tests switch languages
+// synchronously, so all of them are loaded up front.
+await Promise.all(LANGS.map(loadDict));
 
 // ECharts needs a real canvas; tests check the accessible summary instead of pixels.
 vi.mock('@/components/charts/EChart', () => ({

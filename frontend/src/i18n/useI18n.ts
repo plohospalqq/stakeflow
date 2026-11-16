@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useLangStore } from '@/stores/language';
 import { useModeStore } from '@/stores/mode';
-import { DICTS } from './dicts';
+import { dictFor } from './dicts';
 import { fill, LOCALES, pluralize, type Mode, type Vars } from './text';
 import type { Dict, Lang, Plural, Variant } from './types';
 
@@ -31,7 +31,7 @@ export function useI18n(): I18n {
       locale: LOCALES[lang],
       mode,
       simple: mode === 'simple',
-      m: DICTS[lang],
+      m: dictFor(lang),
       t: fill,
       plural: (forms, n, vars) => pluralize(lang, forms, n, vars),
       v: (variant, vars) => fill(variant[mode], vars),
