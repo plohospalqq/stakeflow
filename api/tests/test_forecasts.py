@@ -123,6 +123,11 @@ def test_startups_list_blind_spots_with_their_owners(api):
         else:
             assert 1 <= r["monthsProducing"] <= 11 and r["firstProductionMonth"]
 
+    # An announced start comes with where it was announced, and only for fields not producing
+    planned = [r for r in rows if r["expectedStart"]]
+    assert planned and all(r["stage"] == "approved" and r["planSourceUrl"] for r in planned)
+    assert all(r["expectedStart"] >= r["planAnnouncedOn"] for r in planned)
+
     aker = api.get("/startups", params={"company": "aker-bp"}).json()
     assert aker and len(aker) < len(rows)
     assert all(any(o["companyId"] == "aker-bp" for o in r["owners"]) for r in aker)

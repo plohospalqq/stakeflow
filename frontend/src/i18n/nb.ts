@@ -1019,10 +1019,12 @@ export const nb: Dict = {
     title: 'Det anslaget ikke ser ennå',
     lede: 'Kvartalsanslaget bygger på hvert felts tidligere produksjon. Disse feltene til {company} har ingen ennå, eller under ett år med produksjon.',
     approved: 'Godkjent, produserer ikke ennå',
-    approvedNote: 'Ikke med i anslaget før produksjonen starter.',
+    approvedNote:
+      'Ikke med i anslaget før produksjonen starter, med mindre operatøren har offentliggjort forventet rate.',
     ramping: 'I sitt første år',
     rampingNote: 'Holdes på sin beste måned nylig: det finnes ingen nedgang å tilpasse ennå.',
     share: '{share} andel',
+    expected: 'ventet {date}',
     approvedSince: 'godkjent {date}',
     months: {
       one: '{n} måned med produksjon',
@@ -1030,7 +1032,7 @@ export const nb: Dict = {
     },
     none: 'Ingen felt hos {company} venter på oppstart eller er i sitt første år akkurat nå.',
     source:
-      'Kilde: Sodirs feltstatus og produksjon. Forventet oppstart eller volum publiseres ikke der.',
+      'Kilde: Sodirs feltstatus og produksjon; ventet oppstart fra operatørenes egne kunngjøringer, der det finnes.',
     failed: 'Listen over oppstarter kunne ikke lastes.',
   },
 

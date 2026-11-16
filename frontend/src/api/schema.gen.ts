@@ -405,9 +405,9 @@ export interface paths {
      * @description Fields approved but not producing yet, or in their first year of production.
      *
      *     A decline model cannot see the first kind and has nothing to fit on the second, which is
-     *     where a quarterly nowcast misses most. Sodir publishes no expected start date or volume in
-     *     its tables, so this is a watchlist, not a forecast. Approved fields first (oldest approval
-     *     first), then the ramping ones, youngest first.
+     *     where a quarterly nowcast misses most. Sodir's tables carry no expected start date; where
+     *     the operator has announced one it is attached with its source (a hand-kept seed). Approved
+     *     fields first (oldest approval first), then the ramping ones, youngest first.
      */
     get: operations['startups_startups_get'];
     put?: never;
@@ -958,6 +958,16 @@ export interface components {
       monthsProducing: number | null;
       /** Latestboeperday */
       latestBoePerDay: number | null;
+      /**
+       * Expectedstart
+       * @description Month the operator last said production would start (the last month of the window it
+       *     announced); null when no announcement has been recorded.
+       */
+      expectedStart: string | null;
+      /** Planannouncedon */
+      planAnnouncedOn: string | null;
+      /** Plansourceurl */
+      planSourceUrl: string | null;
       /** Factpageurl */
       factpageUrl: string | null;
       /**

@@ -457,6 +457,9 @@ describe('mapStartup', () => {
       firstProductionMonth: null,
       monthsProducing: null,
       latestBoePerDay: null,
+      expectedStart: '2027-08-01',
+      planAnnouncedOn: '2026-10-29',
+      planSourceUrl: 'https://worldoil.com/news/2026/10/29/x/',
       factpageUrl: 'https://factpages.sodir.no/en/field/PageView/All/43568',
       owners: [
         { companyId: 'aker-bp', companyName: 'Aker BP', sharePct: 87.7 },

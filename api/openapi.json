@@ -997,7 +997,7 @@
           "forecasts"
         ],
         "summary": "Startups",
-        "description": "Fields approved but not producing yet, or in their first year of production.\n\nA decline model cannot see the first kind and has nothing to fit on the second, which is\nwhere a quarterly nowcast misses most. Sodir publishes no expected start date or volume in\nits tables, so this is a watchlist, not a forecast. Approved fields first (oldest approval\nfirst), then the ramping ones, youngest first.",
+        "description": "Fields approved but not producing yet, or in their first year of production.\n\nA decline model cannot see the first kind and has nothing to fit on the second, which is\nwhere a quarterly nowcast misses most. Sodir's tables carry no expected start date; where\nthe operator has announced one it is attached with its source (a hand-kept seed). Approved\nfields first (oldest approval first), then the ramping ones, youngest first.",
         "operationId": "startups_startups_get",
         "parameters": [
           {
@@ -2682,6 +2682,42 @@
             ],
             "title": "Latestboeperday"
           },
+          "expectedStart": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedstart",
+            "description": "Month the operator last said production would start (the last month of the window it\nannounced); null when no announcement has been recorded."
+          },
+          "planAnnouncedOn": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planannouncedon"
+          },
+          "planSourceUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plansourceurl"
+          },
           "factpageUrl": {
             "anyOf": [
               {
@@ -2711,6 +2747,9 @@
           "firstProductionMonth",
           "monthsProducing",
           "latestBoePerDay",
+          "expectedStart",
+          "planAnnouncedOn",
+          "planSourceUrl",
           "factpageUrl",
           "owners"
         ],

@@ -318,6 +318,11 @@ class FieldStartup(ApiModel):
     first_production_month: date | None
     months_producing: int | None
     latest_boe_per_day: float | None
+    expected_start: date | None
+    """Month the operator last said production would start (the last month of the window it
+    announced); null when no announcement has been recorded."""
+    plan_announced_on: date | None
+    plan_source_url: str | None
     factpage_url: str | None
     owners: list[StartupOwner]
     """Current owners by company group, largest share first."""

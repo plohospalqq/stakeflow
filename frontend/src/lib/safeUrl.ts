@@ -13,6 +13,12 @@ const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
   'varenergi.no',
   'www.varenergi.no',
   'github.com',
+  // Where operators' start-up plans were announced (the seed field_startup_plans)
+  'equinor.com',
+  'www.equinor.com',
+  'worldoil.com',
+  'www.offshore-mag.com',
+  'www.ogj.com',
 ]);
 
 export function safeExternalUrl(raw: string | null | undefined): string | null {

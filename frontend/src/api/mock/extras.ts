@@ -404,6 +404,9 @@ export function createMockExtras(core: CoreApi): ExtrasApi {
         firstProductionMonth: null,
         monthsProducing: null,
         latestBoePerDay: null,
+        expectedStart: '2027-08-01',
+        planSourceUrl:
+          'https://worldoil.com/news/2026/10/29/aker-bp-installs-yggdrasil-valhall-pwp-topsides-ahead-of-2027-start-up/',
         factpageUrl: 'https://factpages.sodir.no/en/field/PageView/All/42002478',
         owners: [{ companyId: 'aker-bp', companyName: 'Aker BP', sharePct: 77.8 }],
       },
@@ -415,6 +418,9 @@ export function createMockExtras(core: CoreApi): ExtrasApi {
         firstProductionMonth: null,
         monthsProducing: null,
         latestBoePerDay: null,
+        expectedStart: '2026-12-01',
+        planSourceUrl:
+          'https://www.equinor.com/news/20230628-government-go-ahead-for-irpa-verdande-and-andvare',
         factpageUrl: 'https://factpages.sodir.no/en/field/PageView/All/42002482',
         owners: [
           { companyId: 'equinor', companyName: 'Equinor (NCS only)', sharePct: 51 },
@@ -429,6 +435,8 @@ export function createMockExtras(core: CoreApi): ExtrasApi {
         firstProductionMonth: addMonths(MOCK_LATEST_MONTH, -5),
         monthsProducing: 6,
         latestBoePerDay: 180_000,
+        expectedStart: null,
+        planSourceUrl: null,
         factpageUrl: null,
         owners: [
           { companyId: 'equinor', companyName: 'Equinor (NCS only)', sharePct: 46.3 },

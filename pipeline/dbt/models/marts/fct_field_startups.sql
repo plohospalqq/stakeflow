@@ -8,8 +8,9 @@
     ramping   under 12 months of production: the forecast holds it at its best recent month,
               because there is no decline to fit yet (field_model.py, status too_short).
 
-    Sodir publishes no expected start date or volume in these tables, so this is a watchlist,
-    not a forecast.
+    Sodir publishes no expected start date or volume in these tables. Where an operator has
+    announced one, the newest announcement from the seed field_startup_plans is attached; the
+    nowcast forecasts with a plan only when it carries a plateau rate (startups.py).
 -#}
 with latest as (
     select max(month) as month from {{ ref('fct_field_production_monthly') }}
@@ -20,6 +21,13 @@ approved as (
     from {{ ref('stg_sodir__field_status_history') }}
     where status = 'Approved for production' and valid_to = date '9999-12-31'
     group by field_id
+),
+
+plans as (
+    select distinct on (field_name)
+        field_name, expected_start, plateau_kboe_d, announced_on, document, source_url
+    from {{ ref('field_startup_plans') }}
+    order by field_name, announced_on desc
 ),
 
 staged as (
@@ -56,8 +64,13 @@ select
              + extract(month from age(s.latest_month, s.first_production_month)))::int + 1
     end as months_producing,
     case when s.stage = 'ramping' then p.boe_per_day end as latest_boe_per_day,
+    case when s.stage = 'approved' then pl.expected_start end as expected_start,
+    case when s.stage = 'approved' then pl.plateau_kboe_d end as plan_plateau_kboe_d,
+    case when s.stage = 'approved' then pl.announced_on end as plan_announced_on,
+    case when s.stage = 'approved' then pl.source_url end as plan_source_url,
     s.factpage_url
 from staged as s
+left join plans as pl on pl.field_name = s.name
 left join {{ ref('fct_field_production_monthly') }} as p
     on p.field_id = s.field_id and p.month = s.latest_month
 where s.stage is not null

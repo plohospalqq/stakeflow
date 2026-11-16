@@ -1008,10 +1008,12 @@ export const en = {
     title: 'What the estimate cannot see yet',
     lede: "The quarterly estimate is built from each field's past production. These fields of {company} have none yet, or less than a year of it.",
     approved: 'Approved, not producing yet',
-    approvedNote: 'Not in the estimate at all until production starts.',
+    approvedNote:
+      'Not in the estimate until production starts, unless the operator has published the rate to expect.',
     ramping: 'In their first year',
     rampingNote: 'Held at their best recent month: there is no decline to fit yet.',
     share: '{share} share',
+    expected: 'expected {date}',
     approvedSince: 'approved {date}',
     months: {
       one: '{n} month of production',
@@ -1019,7 +1021,7 @@ export const en = {
     },
     none: 'No field of {company} is waiting to start or in its first year right now.',
     source:
-      'Source: Sodir field status and production. No expected start dates or volumes are published there.',
+      "Source: Sodir field status and production; expected starts from the operators' own announcements, where one was made.",
     failed: 'The list of start-ups could not be loaded.',
   },
 

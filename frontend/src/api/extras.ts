@@ -88,6 +88,8 @@ export function mapStartup(s: Schemas['FieldStartup']): FieldStartup {
     firstProductionMonth: s.firstProductionMonth,
     monthsProducing: s.monthsProducing,
     latestBoePerDay: s.latestBoePerDay,
+    expectedStart: s.expectedStart,
+    planSourceUrl: safeExternalUrl(s.planSourceUrl),
     factpageUrl: safeExternalUrl(s.factpageUrl),
     owners: s.owners.map((o) => ({
       companyId: o.companyId,

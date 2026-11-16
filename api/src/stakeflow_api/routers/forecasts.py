@@ -154,9 +154,9 @@ def startups(
     """Fields approved but not producing yet, or in their first year of production.
 
     A decline model cannot see the first kind and has nothing to fit on the second, which is
-    where a quarterly nowcast misses most. Sodir publishes no expected start date or volume in
-    its tables, so this is a watchlist, not a forecast. Approved fields first (oldest approval
-    first), then the ramping ones, youngest first.
+    where a quarterly nowcast misses most. Sodir's tables carry no expected start date; where
+    the operator has announced one it is attached with its source (a hand-kept seed). Approved
+    fields first (oldest approval first), then the ramping ones, youngest first.
     """
     with _forecasts_built():
         rows = fetch_all(
@@ -195,6 +195,9 @@ def startups(
             latest_boe_per_day=(
                 float(r["latest_boe_per_day"]) if r["latest_boe_per_day"] is not None else None
             ),
+            expected_start=r["expected_start"],
+            plan_announced_on=r["plan_announced_on"],
+            plan_source_url=r["plan_source_url"],
             factpage_url=r["factpage_url"],
             owners=[StartupOwner(**o) for o in r["owners"]],
         )

@@ -203,6 +203,16 @@ models:
               arguments: {min: 1, max: 11}
       - name: latest_boe_per_day
         description: Production in the latest month of data (ramping fields only).
+      - name: expected_start
+        description: >
+          Month the operator last said production would start (approved fields with an
+          announcement in the seed field_startup_plans): the last month of the announced window.
+      - name: plan_plateau_kboe_d
+        description: Announced gross plateau rate, thousand boe per day; null if none was published.
+      - name: plan_announced_on
+        description: Date of that announcement.
+      - name: plan_source_url
+        description: Where it was announced.
 
   - name: fct_publication_lag
     description: Days between month end and the first snapshot containing that month (bounded by the previous snapshot).

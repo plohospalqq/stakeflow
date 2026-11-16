@@ -57,7 +57,14 @@ describe('Company detail', () => {
     // Not producing yet: nothing of ours to show, so the name leads to Sodir's page
     const fenris = await within(watch).findByRole('link', { name: /^Fenris/ });
     expect(fenris).toHaveAttribute('href', expect.stringContaining('factpages.sodir.no'));
-    expect(fenris.closest('li')).toHaveTextContent('77.8% share · approved Jun 2023');
+    expect(fenris.closest('li')).toHaveTextContent(
+      '77.8% share · approved Jun 2023 · expected Aug 2027',
+    );
+    // The announced start links to where the operator said it
+    expect(within(watch).getByRole('link', { name: /^expected Aug 2027/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('worldoil.com'),
+    );
     // Irpa is Equinor's and Petoro's, Johan Castberg has no Aker BP share
     expect(within(watch).queryByRole('link', { name: /^Irpa/ })).toBeNull();
     expect(within(watch).queryByText('In their first year')).toBeNull();

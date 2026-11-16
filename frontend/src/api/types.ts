@@ -267,6 +267,10 @@ export interface FieldStartup {
   firstProductionMonth: Month | null;
   monthsProducing: number | null;
   latestBoePerDay: number | null;
+  /** Month the operator last said production would start; null if nothing was announced. */
+  expectedStart: Month | null;
+  /** Where that was announced; null if not a safe link. */
+  planSourceUrl: string | null;
   /** Sodir's fact page, where the development plan is described; null if not a safe link. */
   factpageUrl: string | null;
   /** Current owners by company group, largest share first. */

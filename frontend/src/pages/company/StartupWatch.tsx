@@ -67,6 +67,24 @@ export function StartupWatch({
                 {s.stage === 'approved' && s.approvedOn
                   ? ` · ${t(m.startups.approvedSince, { date: formatMonth(monthStart(s.approvedOn)) })}`
                   : null}
+                {s.stage === 'approved' && s.expectedStart ? (
+                  <>
+                    {' · '}
+                    {s.planSourceUrl ? (
+                      <a
+                        href={s.planSourceUrl}
+                        className="underline underline-offset-2"
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        {t(m.startups.expected, { date: formatMonth(s.expectedStart) })}
+                        <span className="sr-only"> {m.common.opensNewTab}</span>
+                      </a>
+                    ) : (
+                      t(m.startups.expected, { date: formatMonth(s.expectedStart) })
+                    )}
+                  </>
+                ) : null}
                 {s.stage === 'ramping' && s.monthsProducing !== null
                   ? ` · ${plural(m.startups.months, s.monthsProducing)}`
                   : null}
