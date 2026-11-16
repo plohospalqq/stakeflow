@@ -33,6 +33,7 @@ make demo    # static demo like GitHub Pages (export running API → build for /
 make reader-role # (re)create the read-only DB role for model-written SQL
 make eval    # score Ask + scenario parsing (needs ANTHROPIC_API_KEY; costs money)
 make test    # pipeline + api pytest, frontend vitest (DB tests skip when the DB is down)
+make e2e     # browser smoke tests: Playwright on the mocks build (every route, desktop + phone)
 make lint    # ruff + eslint/prettier/tsc
 ```
 

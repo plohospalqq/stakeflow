@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help env up down reset psql logs ingest refresh refresh-market market import-shares ml dbt forecast predictions openapi web demo reader-role eval test lint
+.PHONY: help env up down reset psql logs ingest refresh refresh-market market import-shares ml dbt forecast predictions openapi web demo reader-role eval test e2e lint
 
 help: ## List available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -75,6 +75,9 @@ test: ## Run pipeline, API and frontend tests (DB tests skip if the database is 
 	cd pipeline && uv run --env-file ../.env pytest -q
 	cd api && uv run --env-file ../.env pytest -q
 	cd frontend && pnpm test
+
+e2e: ## Browser smoke tests (Playwright, mocks mode; first run: cd frontend && pnpm exec playwright install chromium)
+	cd frontend && pnpm e2e
 
 lint: ## Lint + format + type checks (ruff for Python, eslint/prettier/tsc for the frontend)
 	cd pipeline && uv run ruff check . && uv run ruff format --check .

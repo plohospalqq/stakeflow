@@ -213,7 +213,14 @@ The API comes from `make up` at the repo root. `make web` runs the dev server fo
 ```bash
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build
 pnpm gen:api                   # regenerate src/api/schema.gen.ts from ../api/openapi.json
+pnpm e2e                       # browser smoke tests (first: pnpm exec playwright install chromium)
 ```
+
+`pnpm e2e` (Playwright, in CI on every push) builds the app in mocks mode and drives it in
+Chromium at 1440 px and 390 px: every route renders its heading, fits the screen and leaves the
+console empty; a chart is really painted and the scenario path follows a preset; the map draws
+on a stubbed basemap and its timeline moves the circles; a language chunk is fetched only when
+chosen. No backend and no network, so it is deterministic.
 
 Tests run against the mock layer (never the network) with reduced motion; they cover the
 dictionaries (keys, placeholders, plural forms), language detection, Simple words vs Expert,

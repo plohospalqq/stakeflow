@@ -34,6 +34,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Playwright's specs (e2e/*.e2e.ts) run in a browser, not here
+    exclude: ['e2e/**', 'node_modules/**', 'dist/**'],
     // Tests never touch the network: every query goes through the mock layer.
     env: { VITE_USE_MOCKS: 'true', VITE_FEATURE_ASK: 'true' },
   },
