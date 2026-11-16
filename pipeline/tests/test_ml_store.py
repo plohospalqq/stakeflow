@@ -114,7 +114,10 @@ def test_export_writes_verifiable_json_and_protects_frozen_files(conn, tmp_path)
     assert export.export_quarter(conn, QUARTER, tmp_path) == []
 
     # A newer revision must not silently replace the frozen file
-    insert(conn, replace(make_prediction(value=360.0, second=30), id=first.id[:-1] + "0"))
+    # Its id differs from the first one's in the last digit only, whatever that digit was: one
+    # random id in sixteen ends in "0", and reusing it made this test fail on a primary key
+    other_id = first.id[:-1] + ("1" if first.id.endswith("0") else "0")
+    insert(conn, replace(make_prediction(value=360.0, second=30), id=other_id))
     with pytest.raises(export.ExportError, match="--force"):
         export.export_quarter(conn, QUARTER, tmp_path)
     assert export.export_quarter(conn, QUARTER, tmp_path, force=True) == [path]
