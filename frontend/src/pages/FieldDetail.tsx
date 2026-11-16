@@ -87,6 +87,10 @@ export default function FieldDetail() {
   const ownership = useFieldOwnership(id);
 
   const historyData = useMemo(() => history.data ?? [], [history.data]);
+  // A field that has never produced has no history to wait for: its request is never made, and
+  // "pending" would keep the page in skeletons forever.
+  const historyLoading =
+    field.isPending || (field.data?.firstProductionMonth != null && history.isPending);
 
   const chartHistory = useMemo<ProductPoint[]>(
     () =>
@@ -314,7 +318,7 @@ export default function FieldDetail() {
                 : m.field.plateauEmpty}
             </Term>
           }
-          value={history.isPending ? null : (plateauStats?.value ?? 0)}
+          value={historyLoading ? null : (plateauStats?.value ?? 0)}
           unit={units.label}
           format={(v) => units.format(v)}
           compact={compact}
@@ -415,7 +419,7 @@ export default function FieldDetail() {
           state={
             history.isError
               ? 'error'
-              : history.isPending || field.isPending
+              : historyLoading
                 ? 'loading'
                 : historyData.length === 0
                   ? 'empty'
@@ -519,7 +523,7 @@ export default function FieldDetail() {
         </aside>
       </div>
 
-      <MonthlyTable history={historyData} loading={history.isPending} onDownload={download} />
+      <MonthlyTable history={historyData} loading={historyLoading} onDownload={download} />
     </Page>
   );
 }

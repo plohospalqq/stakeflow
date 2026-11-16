@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { extras } from '@/api';
+import { core, extras } from '@/api';
 import { answerQuestion } from '@/api/mock/ask';
 import { routes } from '@/routes';
 import { lastLocation, renderWithProviders } from '@/test/render';
@@ -124,6 +124,29 @@ describe('Track record', () => {
     const logSection = screen.getByRole('region', { name: /prediction log/i });
     expect(within(logSection).getByText('Sample data')).toBeInTheDocument();
     expect(screen.queryByText(/24 ?h(ours)? before/i)).toBeNull();
+  });
+});
+
+describe('Field detail', () => {
+  it('shows a field that has not produced yet without waiting for data that will never come', async () => {
+    const sverdrup = await core.field(26376286);
+    vi.spyOn(core, 'field').mockResolvedValue({
+      ...sverdrup,
+      name: 'Fenris',
+      status: 'Approved for production',
+      latest: null,
+      firstProductionMonth: null,
+      lastProductionMonth: null,
+      hasForecast: false,
+    });
+    const production = vi.spyOn(core, 'fieldProduction');
+    const forecast = vi.spyOn(extras, 'fieldForecast');
+    renderWithProviders(<div />, { routes, route: '/fields/26376286' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Fenris' })).toBeInTheDocument();
+    // Nothing is left as a skeleton, and neither request that could only fail is made
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+    expect(forecast).not.toHaveBeenCalled();
+    expect(production).not.toHaveBeenCalled();
   });
 });
 
