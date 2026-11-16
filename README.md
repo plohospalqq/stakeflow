@@ -53,17 +53,25 @@ first figure each company published and against the simple guess "same as last q
 | Company | Model error | Simple guess | Comment |
 |---|---:|---:|---|
 | Aker BP | **2.8%** | 3.5% | model better |
-| Equinor (E&P Norway) | **3.0%** | 4.7% | model better |
-| Vår Energi | **7.3%** | 8.1% | model better, but still the largest misses: a field that has not started (the Balder redevelopment, Q3 2025: −21%) is invisible to a decline model |
+| Equinor (E&P Norway) | **2.7%** | 4.7% | model better |
+| Vår Energi | **5.2%** | 8.1% | model better; was 9.1% before start-ups were handled (below) |
 
-The 80% range held the published figure in 37 of the 45 quarters (82%). As simulated it was too
+The 80% range held the published figure in 40 of the 45 quarters (89%). As simulated it was too
 narrow (62%: the model treats field errors as independent, and they are not), so each range is
-now widened by a factor learned only from earlier quarters
-([how](docs/phase-2-forecasting.md#quarterly-nowcast-nowcastpy)). Fields in their first year
-are held at their best recent month instead of the average of their ramp-up, which took Vår
-Energi's error from 9.1% to 7.3%. What the model still cannot see is listed next to every
-estimate: the company page names the fields approved but not producing yet (Aker BP: Fenris
-and the Yggdrasil fields Hugin, Munin and Fulla). Live predictions are frozen at each quarter end and committed to `predictions/`
+widened by a factor learned only from earlier quarters
+([how](docs/phase-2-forecasting.md#quarterly-nowcast-nowcastpy)); the monthly range of every
+field forecast is calibrated the same way (68% to 80% of held-out months).
+
+A decline model cannot see a field that has not produced, and that is where it missed most
+(Vår Energi, Q3 2025: −21% when the Balder redevelopment and Johan Castberg came on). Three
+things now deal with it. A field in its first year is held at its best recent month, not the
+average of its ramp-up. What operators announce about start-ups (date, plateau rate, ramp-up)
+is kept in a [sourced table](pipeline/dbt/seeds/field_startup_plans.csv), one row per
+announcement, and a prediction uses only what was public when it was frozen: that quarter now
+comes out at −1.7%. And the company page names every field that is approved but not producing,
+with the announced start where there is one (Aker BP: Fenris and the Yggdrasil fields, next
+summer). Two start-ups prove the mechanism, not its accuracy; the
+[forecasting doc](docs/phase-2-forecasting.md) says what was assumed. Live predictions are frozen at each quarter end and committed to `predictions/`
 by a GitHub Action ([freeze-predictions.yml](.github/workflows/freeze-predictions.yml)); the first one (Q4 2026) is scored when the January trading updates appear.
 
 ## What you can do in the app
@@ -329,8 +337,8 @@ predictions/ quarter-end predictions committed by the freeze workflow (never edi
 Done: Phase 1 (pipeline, warehouse, API, app) and Phase 2 (forecasts, nowcasts, prediction log,
 prices, anomalies, scenario model, Ask, three languages, live demo). Next:
 
-- Give the start-up watchlist expected dates and volumes (Sodir's field tables have none), so
-  a field about to start can be in the estimate instead of only next to it.
+- Find published plateau rates for the 2027 start-ups (Fenris, Yggdrasil) so they are in the
+  estimate, not only next to it, and keep the start-up table current.
 - Score the first live prediction (Q4 2026) against the January trading updates.
 - Run the Ask evaluation set against Claude once an API key is configured (`make eval`).
 

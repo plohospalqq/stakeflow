@@ -1,8 +1,8 @@
 # Phase 2: field forecasts, quarterly nowcasts, the prediction log
 
-Status: built 2026-11-09, revised 2026-11-16 (model `arps-1.1.0`, nowcast `nowcast-1.1.0`:
-calibrated ranges, fields in their first year held at their best recent month, the start-up
-watchlist). Scope follows
+Status: built 2026-11-09, revised 2026-11-16 (model `arps-1.2.0`, nowcast `nowcast-1.2.0`:
+calibrated ranges for quarters and fields, fields in their first year held at their best recent
+month, announced start-ups in the nowcast, the start-up watchlist). Scope follows
 [`nowcast-feasibility.md`](nowcast-feasibility.md): companies publish quarterly production
 12-14 days after quarter end, Sodir field data lands 40-69 days after month end, so a quarterly
 prediction is **frozen at quarter end and scored against the company's trading update**.
@@ -23,10 +23,13 @@ raw (Sodir) ─► dbt marts ─► forecast run (Python, ml.*) ─► dbt ml mo
 | Public proof | `stakeflow-export-predictions --quarter 2026Q4 --out ../predictions` | canonical JSON per company |
 
 In Dagster all of it is one job (`sodir_refresh`): the forecast run is the multi-asset
-`ml/*` between the two dbt selections. A run takes about 4 minutes on the full Sodir history:
-every run replays the quarters since 2020 to learn how wide the range must be (see the
-nowcast below), and the backtests it stores come out of that same replay.
-`--calibrate-from 2025Q1` shortens the replay where the numbers do not matter (CI).
+`ml/*` between the two dbt selections. Every run replays the quarters since 2020 to learn how
+wide the range must be (see the nowcast below), and the backtests it stores come out of that
+same replay. On the full Sodir history that is about 4 minutes the first time and about 30
+seconds afterwards: each replay is stored in `ml.nowcast_replays` under a digest of the exact
+numbers it used, and refitted only when those numbers or a model version change (a Sodir
+revision of an old month refits the quarters that used it). `--calibrate-from 2025Q1` shortens
+the replay on a fresh database where the numbers do not matter (CI).
 
 All `ml` tables are **append-only, enforced by the database**: a trigger rejects UPDATE,
 DELETE and TRUNCATE. `ml.field_forecast_latest` and `ml.field_model_card_latest` are views on
@@ -70,6 +73,16 @@ needs all of them; only fields in an established decline get an Arps curve.
   better (27%). Their month-to-month noise is measured around a 3-month rolling median: around
   the plain median the "noise" was the ramp-up itself, and replaying it sent the forecast back
   down the ramp.
+- **Calibrated range (`arps-1.2.0`):** on real fields the simulated range held 60-68% of
+  held-out months, so the published p10 and p90 are widened the same way as the quarterly
+  range below: every field-month of a 12-month holdout is scored in half-widths of its own
+  range, and the range is scaled by the 80th percentile of the scores. The forecast uses the
+  factor of the newest holdout (1.42 on data through Aug 2026); that holdout itself is judged
+  with the factor of the holdout before it (1.48), which is what the model cards and the table
+  below report. Tested that way on three consecutive holdouts (ending Aug 2024, 2025, 2026)
+  the widened range held 76%, 84% and 81% of field-months. One factor for all fields and
+  horizons: per horizon or per status did no better. The simulated draws, which the company
+  nowcast sums, are not touched.
 - **Backtest:** refit without the last 12 months, compare with what happened, next to the
   naive baseline (last 3 months held flat). Stored per field (model card) and overall
   (`ml.model_runs`).
@@ -108,6 +121,17 @@ kboe/d  = volume × 6.2898 / days in quarter / 1000      (same as fct_quarterly_
   this range is too narrow: on the 45 backtest quarters it held the published figure 73% of
   the time (62% before the first-year change above). Perfectly correlated draws would give a
   range almost four times as wide that holds nearly everything.
+- **Announced start-ups** (`startups.py`, seed `field_startup_plans`): production that is
+  announced but not in the data. Operators say in public when a field will start, at what
+  plateau rate and how fast it ramps up; the seed keeps each such statement with its date and
+  source, and a nowcast uses the newest one announced on or before its freeze date, so a
+  backtest only knows what was public then. A new field is forecast at the larger of the model
+  and `plateau x ramp`, until three months after the planned ramp-up, when its own data take
+  over; a redevelopment of a producing field (kind `increment`: Balder X) adds only the part of
+  the ramp-up the data cannot show yet. The ramp is linear from the start month over
+  `ramp_months` (4 if not stated). Per draw the plateau is 20% uncertain and an unconfirmed
+  start slips 0-2 months: assumptions, not estimates, because two start-ups do not make a
+  distribution. A plan without a published plateau rate is only shown on the watchlist.
 - **Calibrated range** (`calibration.py`): instead of tuning a correlation on a few dozen
   points, the simulated range is widened by what earlier quarters showed. Every quarter since
   2020Q1 is replayed as a backtest and scored in half-widths of its own range (log scale: 1.0
@@ -116,8 +140,8 @@ kboe/d  = volume × 6.2898 / days in quarter / 1000      (same as fct_quarterly_
   sides are scaled by it around an unchanged centre: `bound' = centre x (bound / centre)^factor`.
   A quarter with two months observed stays narrow, one that is all forecast gets wide, by the
   same factor. No look-ahead: a 2023Q1 backtest learns from 2020Q1-2022Q4 only (36 scores,
-  factor 1.47); today's live quarter from 78 scores (factor 1.20: the errors of 2020-2022 were
-  larger). The factor and the number of scores are in every prediction's `inputs`, so the
+  factor 1.47); today's live quarter from 78 scores (factor 1.02: the largest misses were
+  start-ups, and since `nowcast-1.2.0` the replays know the announced ones, see below). The factor and the number of scores are in every prediction's `inputs`, so the
   committed file says how its range was made. Fewer than 12 scores: the range stays as
   simulated.
 - Not done, on purpose: moving the centre by the past median error. The model is about 3% low
@@ -180,7 +204,7 @@ held out, 91 fields):
 | Bias (volume-weighted) | -4.0% | -3.2% |
 | Median field MAPE | 31.4% | 29.3% |
 | Fields where it wins | 45 of 91 | |
-| Months inside the 80% range | 67.9% | |
+| Months inside the 80% range | **80.5%** (67.9% as simulated) | |
 
 The mean field MAPE (71% for both) is not a useful headline: tiny fields such as Tune, where a
 few hundred Sm³ either way is a 1,000% error, dominate it.
@@ -190,51 +214,67 @@ quarter, 45 predictions; the reported figures are the 45 sourced quarters in the
 
 | Scored against | n | Model MAPE | Baseline MAPE | Bias | In 80% range |
 |---|---:|---:|---:|---:|---:|
-| Company-reported, all | 45 | **4.60%** | 5.44% | -3.1% | 82% (37 of 45) |
+| Company-reported, all | 45 | **3.85%** | 5.44% | -2.1% | 89% (40 of 45) |
 | Aker BP | 15 | 3.55% | 3.50% | -1.6% | 87% |
-| Equinor (E&P Norway) | 15 | **3.13%** | 4.67% | -1.6% | 93% |
-| Vår Energi | 15 | **7.13%** | 8.13% | -6.3% | 67% |
-| Sodir-attributed, all | 42 | **3.94%** | 5.23% | -2.0% | 90% (38 of 42) |
+| Equinor (E&P Norway) | 15 | **2.82%** | 4.67% | -1.0% | 93% |
+| Vår Energi | 15 | **5.18%** | 8.13% | -3.6% | 87% |
+| Sodir-attributed, all | 42 | **3.26%** | 5.23% | -0.8% | 95% (40 of 42) |
 | Aker BP | 14 | 3.69% | 3.54% | -1.1% | 100% |
-| Equinor (NCS only) | 14 | **3.29%** | 4.69% | -1.9% | 93% |
-| Vår Energi | 14 | **4.83%** | 7.44% | -2.9% | 79% |
+| Equinor (NCS only) | 14 | **2.93%** | 4.69% | -1.2% | 93% |
+| Vår Energi | 14 | **3.16%** | 7.44% | 0.0% | 93% |
 
 Baseline = the figure for the quarter before (reported, or attributed), which exists for 14 of
 each company's 15 quarters; on those the model's error against the reported figure is 2.78%
-(Aker BP), 3.03% (Equinor) and 7.26% (Vår Energi), the numbers in the README.
+(Aker BP), 2.70% (Equinor) and 5.17% (Vår Energi), the numbers in the README.
 
-What the two changes of `nowcast-1.1.0` did, on the same 45 quarters:
+What each change did, on the same 45 quarters:
 
 | | Error vs reported | In range vs reported | Error vs attributed | In range vs attributed | Range width |
 |---|---:|---:|---:|---:|---:|
 | `nowcast-1.0.0` | 5.30% | 62% | 4.68% | 67% | 12.5% |
 | + first-year fields at their best recent month | 4.60% | 73% | 3.94% | 76% | 12.2% |
-| + calibrated range (shipped) | 4.60% | **82%** | 3.94% | **90%** | 17.1% |
+| + calibrated range (`nowcast-1.1.0`) | 4.60% | 82% | 3.94% | 90% | 17.1% |
+| + announced start-ups (`nowcast-1.2.0`, shipped) | **3.85%** | **89%** | **3.26%** | **95%** | 16.2% |
 
-The range is a little wide against Sodir-attributed actuals (90%) and close to nominal against
-what companies publish (82%): the reported figure differs from the attributed one by about 1%
-for reasons the model does not see, which is the test that counts. Aker BP did not gain (its
-ranges were already honest and its first-year fields small); Vår Energi gained most and still
-misses most: 2025Q3 came out at 293.5 [275.1 - 313.1] against 370 reported (-21%, was -26%),
-because the Balder redevelopment started after the data cut-off. No decline model can see
-production that has not begun, which is what the start-up watchlist below is for.
+The start-up plans change four quarters, all of 2025: the ones where Johan Castberg and the
+Balder redevelopment came on. Vår Energi, which holds 30% and 90% of them:
+
+| Vår Energi | Reported | Without plans | With plans |
+|---|---:|---:|---:|
+| 2025Q2 | 288 | 256.7 (-10.9%) | 302.9 (+5.2%) |
+| 2025Q3 | 370 | 293.5 (-20.7%) | 363.8 (-1.7%) |
+| 2025Q4 | 397 | 363.4 (-8.5%) | 381.6 (-3.9%) |
+
+Read this with care. Each row of the seed is what was public on its date, so no backtest sees
+the future; but the seed has rows for these two start-ups because they were the known misses,
+and no row for the smaller start-ups of 2020-2024. Two cases show the mechanism works, not how
+well it will do on the next one: Castberg's real ramp-up was slower than announced (the plan
+overshot 2025Q2), Balder's was faster. The range is now a little wide (89% against reported,
+95% against Sodir-attributed), because the factor of the early backtests was learned on
+quarters without plans; today's factor is 1.02. That number is only honest while the seed is
+kept up: a start-up nobody entered is a miss the range no longer expects.
+
+Aker BP gains nothing yet (no plan of its own had a published rate, and its error stays at the
+level of "same as last quarter"); its start-ups are next year's, see the watchlist.
 
 **Q3 2026, the latest quarter with trading updates in the seed:**
 
 | | Frozen 30 Sep (data to Jun) | Reported | Error | Naive (Q2 reported) |
 |---|---:|---:|---:|---:|
-| Aker BP | 383.7 [354.8 - 408.8] | 374.3 | +2.5% | 383.6 (+2.5%) |
-| Equinor (E&P Norway) | 1428.1 [1362.4 - 1493.1] | 1421 | +0.5% | 1415 (-0.4%) |
-| Vår Energi | 364.2 [337.1 - 388.8] | 369 | -1.3% | 376 (+1.9%) |
+| Aker BP | 383.7 [359.0 - 404.8] | 374.3 | +2.5% | 383.6 (+2.5%) |
+| Equinor (E&P Norway) | 1428.1 [1372.3 - 1482.9] | 1421 | +0.5% | 1415 (-0.4%) |
+| Vår Energi | 364.2 [341.1 - 384.9] | 369 | -1.3% | 376 (+1.9%) |
 
-Aker BP's Q3 estimate was closer under the old rule (377.2, +0.8%): Symra had just started,
-and holding it at its best month overshot this once. The rule is kept for what it does across
-78 start-ups, not for one quarter.
+Aker BP's Q3 estimate was closer under the old first-year rule (377.2, +0.8%): Symra had just
+started, and holding it at its best month overshot this once. The rule is kept for what it does
+across 78 start-ups, not for one quarter.
 
 **Live, the open quarter (Q4 2026, made 2026-11-16, data through Aug 2026, 0 of 3 months in):**
-Aker BP 373.6 [340.8 - 406.9], Vår Energi 360.6 [334.2 - 386.9], Equinor (NCS only)
-1466.5 [1386.1 - 1534.9] kboe/d, ranges 1.20 times as wide as simulated. The quarter-end
-workflow freezes the official one on 31 Dec.
+Aker BP 373.6 [345.6 - 401.6], Vår Energi 360.6 [338.1 - 382.7], Equinor (NCS only)
+1466.5 [1398.1 - 1524.3] kboe/d, ranges 1.02 times as wide as simulated. No plan with a
+published rate starts in this quarter. The quarter-end workflow freezes the official one on
+31 Dec; it was run once on a throwaway branch on 2026-11-16 (7 minutes, same numbers as the
+local run, hashes verify).
 
 ## Start-up watchlist (`marts.fct_field_startups`, `GET /startups`)
 
@@ -255,10 +295,14 @@ Berling; Bestla) and 6 ramping ones (Verdande, Symra, Eirin, Alve Nord, Idun Nor
 API returns each with its current owners, and the company page lists the ones a company holds
 next to its nowcast.
 
-It is a watchlist, not a forecast: Sodir's tables carry no expected start date or volume
-(those are in press releases and PDO documents). A redevelopment that restarts an existing,
-producing field (Balder X on Balder) has no separate field in Sodir and cannot be listed at
-all.
+Sodir's tables carry no expected start date or volume; those are in press releases and PDO
+documents. Where one has been found, the newest announcement from the seed
+`field_startup_plans` is attached (`expectedStart`, with its date and source link): on
+2026-11-16 Irpa (Q4 2026), Bestla (early 2027), and Fenris, Hugin, Munin and Fulla ("next
+summer", Aker BP's Q3 2026 report). None of these has a published plateau rate in the sources
+found, so they are listed but not forecast with. A redevelopment that restarts an existing,
+producing field (Balder X on Balder) has no separate field in Sodir and cannot be listed; it can
+still be in the seed, as an `increment`.
 
 ## Public proof
 
@@ -292,14 +336,11 @@ the first forecast run.
 
 ## Known limitations and next steps
 
-- A field that is not producing yet is still not in any estimate: the watchlist names it but
-  has no date or volume to forecast with. A hand-kept table of sanctioned start-ups (expected
-  first oil, plateau rate, source link), like the reported-quarters seed, would let the nowcast
-  include them and would fix the biggest remaining misses.
-- Redevelopments of producing fields (Balder X) are invisible even to the watchlist.
-- The range factor is one number for all three companies. Vår Energi's range is still short
-  (67% against reported) and Equinor's long (93%); a factor per company needs more quarters
-  than there are.
-- The calibration replay makes every run about four minutes longer; the scores could be stored
-  once per model version instead of recomputed.
+- The start-up seed is kept by hand and is as good as its upkeep. It needs a plateau rate for
+  the 2027 start-ups (Fenris and the Yggdrasil fields, 48-88% Aker BP) before they can be in an
+  estimate, and a new row whenever an operator moves a date. A plan nobody entered is a miss
+  the calibrated range no longer expects.
+- The ramp-up shape (linear), the slip (0-2 months) and the plateau uncertainty (20%) are
+  assumptions; with more start-ups in the seed they could be measured.
+- The range factor is one number for all three companies.
 - One data vintage for backtests (see above).
