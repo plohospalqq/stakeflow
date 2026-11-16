@@ -41,6 +41,54 @@ seeds:
         tests:
           - accepted_values:
               arguments: {values: [trading update, quarterly report]}
+  - name: field_startup_plans
+    description: >
+      What operators have said in public about fields that are about to start or to step up:
+      expected start, plateau rate, ramp-up time, with the date it was said and the source.
+      Sodir's tables carry none of this. One row per announcement: a revision is a new row, and
+      a forecast only uses rows announced on or before its freeze date. expected_start is the
+      last month of the window that was announced ("Q2 2025" is 2025-06, "next summer" is
+      August); once started is true it is the month of first production. plateau_kboe_d is
+      gross (the whole field); empty when no rate was published, and then the plan is only
+      shown, not forecast with. Append rows; never edit old ones.
+    config:
+      column_types:
+        field_name: text
+        kind: text
+        announced_on: date
+        expected_start: date
+        started: boolean
+        plateau_kboe_d: numeric
+        ramp_months: integer
+        document: text
+        source_url: text
+        notes: text
+    tests:
+      - unique_combination:
+          arguments: {columns: [field_name, announced_on]}
+    columns:
+      - name: field_name
+        description: Sodir field name in upper case (dim_field.name).
+        tests: [not_null]
+      - name: kind
+        description: >
+          'new_field' (the field's whole production is the plan) or 'increment' (a
+          redevelopment that adds to a field already producing, e.g. Balder X on Balder).
+        tests:
+          - accepted_values:
+              arguments: {values: [new_field, increment]}
+      - name: announced_on
+        tests: [not_null]
+      - name: expected_start
+        description: First day of the month production is expected to start (or did start).
+        tests: [not_null]
+      - name: plateau_kboe_d
+        description: Gross plateau (or added peak) rate, thousand boe per day; null if not published.
+      - name: ramp_months
+        description: Months from start to plateau, if stated; otherwise the model's default.
+      - name: source_url
+        tests: [not_null]
+
   - name: reported_quarterly_production
     description: >
       Production the companies themselves reported (kboe/d, quarterly average), copied by hand

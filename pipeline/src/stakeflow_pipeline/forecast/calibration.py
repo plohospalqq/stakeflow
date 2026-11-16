@@ -16,6 +16,10 @@ used, so a backtest never sees its own future. Replayed 2023Q1-2026Q2 with the f
 from 2020Q1 on, the calibrated range held 37 of 42 actuals (88%) at 19% width, against 28 of 42
 (67%) at 13% for the raw one. The centre is not moved: shifting it by the past median error was
 tried and left the error unchanged (4.6% against 4.7%).
+
+The same scores and the same widening calibrate the monthly range of each field forecast
+(run.py): there the scores are the field-months of a 12-month holdout, and the factor learned
+on one holdout is what the next one is judged with.
 """
 
 import math
@@ -50,7 +54,10 @@ def factor(scores: Sequence[float]) -> float:
 
 
 def widen(lo: float, mid: float, hi: float, by: float) -> tuple[float, float]:
-    """The range with both sides scaled by `by` on the log scale, around an unchanged centre."""
-    if mid <= 0 or lo <= 0:
+    """The range with both sides scaled by `by` on the log scale, around an unchanged centre.
+
+    A lower bound of zero stays zero (there is no log of it); the upper side is still scaled.
+    """
+    if mid <= 0:
         return lo, hi
-    return mid * (lo / mid) ** by, mid * (hi / mid) ** by
+    return (mid * (lo / mid) ** by if lo > 0 else lo), mid * (hi / mid) ** by

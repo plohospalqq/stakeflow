@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import numpy as np
 import pytest
 
-from stakeflow_pipeline.forecast import calibration, run
+from stakeflow_pipeline.forecast import calibration, field_model, run
 from stakeflow_pipeline.forecast.nowcast import OPEN_END, OwnershipPeriod
 from stakeflow_pipeline.forecast.periods import Quarter, add_months, days_in_month, months_between
 from stakeflow_pipeline.forecast.store import Inputs
@@ -101,3 +101,59 @@ def test_the_published_range_is_the_simulated_one_widened_and_says_by_how_much(i
     assert (plain.lo, plain.hi) == (simulated.lo, simulated.hi)
     assert plain.inputs["range_calibration"] == {"factor": 1.0, "scores": 0}
     assert plain.input_hash != prediction.input_hash
+
+
+def test_field_ranges_are_widened_by_a_factor_learned_one_holdout_earlier(inputs):
+    series = run.field_series(inputs, inputs.latest_month)
+    simulated = [bt for s in series.values() if (bt := field_model.backtest(s))]
+    for_forecast, for_backtest = run.field_range_factors(inputs, simulated)
+    assert for_forecast >= 1 and for_backtest >= 1
+
+    # The forecast's factor is the 80th percentile of the newest holdout's own scores ...
+    scores = [s for bt in simulated for s in bt.scores()]
+    assert len(scores) == 24
+    assert for_forecast == calibration.factor(scores)
+    # ... so widening by it puts 80% of those months inside, give or take one month of 24
+    inside = sum(s <= for_forecast for s in scores) / len(scores)
+    assert inside == pytest.approx(0.8, abs=0.05)
+
+    forecast = field_model.forecast(series[1], horizon=6)
+    plain = run.forecast_rows("run", forecast)
+    wide = run.forecast_rows("run", forecast, widen_by=1.5)
+    for a, b in zip(plain, wide, strict=True):
+        assert b["p50_oe_sm3"] == a["p50_oe_sm3"]
+        assert (
+            b["p10_oe_sm3"] < a["p10_oe_sm3"] < a["p50_oe_sm3"] < a["p90_oe_sm3"] < b["p90_oe_sm3"]
+        )
+
+
+def test_a_widened_backtest_keeps_its_centre_and_can_only_cover_more(inputs):
+    series = run.field_series(inputs, inputs.latest_month)
+    bt = field_model.backtest(series[1])
+    assert bt is not None
+    wide = bt.widened(1.6)
+    assert np.array_equal(wide.p50, bt.p50) and np.array_equal(wide.actual, bt.actual)
+    assert np.all(wide.p10 <= bt.p10) and np.all(wide.p90 >= bt.p90)
+    assert wide.coverage_pct() >= bt.coverage_pct()
+    assert bt.widened(1.0).coverage_pct() == bt.coverage_pct()
+
+
+def test_stored_replays_are_reused_until_the_numbers_change(inputs, calibrator, monkeypatch):
+    through = date(2024, 3, 1)
+    scores = calibrator.scores(through)
+    assert calibrator.fresh and calibrator.reused == 0
+
+    def refit(*args, **kwargs):
+        raise AssertionError("a stored replay must not be refitted")
+
+    monkeypatch.setattr(run, "simulate_quarter", refit)
+    again = run.RangeCalibrator(inputs, first=Quarter.parse("2023Q1"), stored=calibrator.fresh)
+    assert again.scores(through) == scores
+    assert again.reused == 5 and not again.fresh
+    monkeypatch.undo()
+
+    # A revised month changes the digest of every quarter that used it: those are refitted
+    revised = make_inputs(noise=0.05)
+    changed = run.RangeCalibrator(revised, first=Quarter.parse("2023Q1"), stored=calibrator.fresh)
+    changed.backtest(Quarter.parse("2023Q1"))
+    assert changed.reused == 0 and len(changed.fresh) == 1

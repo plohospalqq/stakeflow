@@ -8,7 +8,7 @@ Python owns this DDL (as it does for `raw`), so the tables exist before dbt read
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -16,7 +16,9 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from stakeflow_pipeline.forecast.nowcast import OwnershipPeriod
+from stakeflow_pipeline.forecast.nowcast import OwnershipPeriod, QuarterNowcast
+from stakeflow_pipeline.forecast.periods import Quarter
+from stakeflow_pipeline.forecast.startups import StartupPlan
 
 DDL = """
 CREATE TABLE IF NOT EXISTS ml.model_runs (
@@ -97,6 +99,24 @@ CREATE TABLE IF NOT EXISTS ml.predictions (
 CREATE INDEX IF NOT EXISTS predictions_group_quarter_idx
     ON ml.predictions (group_id, quarter_start);
 
+-- Quarters replayed to calibrate the nowcast range, kept so the next run does not refit them.
+-- A row is the simulated nowcast for exactly these numbers and these model versions, so it is
+-- reused only while both are unchanged: after a Sodir revision the digest differs.
+CREATE TABLE IF NOT EXISTS ml.nowcast_replays (
+    group_id            text        NOT NULL,
+    quarter_start       date        NOT NULL,
+    data_sha256         text        NOT NULL CHECK (data_sha256 ~ '^[0-9a-f]{64}$'),
+    model_version       text        NOT NULL,
+    field_model_version text        NOT NULL,
+    data_through        date        NOT NULL,
+    months_in_data      smallint    NOT NULL,
+    value_kboe_d        double precision NOT NULL,
+    lo                  double precision NOT NULL,
+    hi                  double precision NOT NULL,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (group_id, quarter_start, data_sha256, model_version, field_model_version)
+);
+
 CREATE OR REPLACE FUNCTION ml.reject_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION '%.% is append-only: % is not allowed', TG_TABLE_SCHEMA, TG_TABLE_NAME, TG_OP
@@ -118,7 +138,13 @@ FROM ml.field_model_card AS c
 JOIN ml.latest_model_run AS r USING (run_id);
 """
 
-APPEND_ONLY_TABLES = ("model_runs", "field_forecast", "field_model_card", "predictions")
+APPEND_ONLY_TABLES = (
+    "model_runs",
+    "field_forecast",
+    "field_model_card",
+    "predictions",
+    "nowcast_replays",
+)
 
 TRIGGERS = """
 CREATE OR REPLACE TRIGGER {table}_append_only
@@ -150,6 +176,8 @@ class Inputs:
     ownership: list[OwnershipPeriod]
     focus_groups: list[str]
     ingestion_run_ids: dict[str, str]
+    startups: list[StartupPlan] = field(default_factory=list)
+    """Announced start-up plans (the seed field_startup_plans), every revision."""
 
 
 def load_inputs(conn: psycopg.Connection) -> Inputs:
@@ -195,7 +223,30 @@ def load_inputs(conn: psycopg.Connection) -> Inputs:
             (list(INPUT_LAYERS),),
         )
     }
+    startups = [
+        StartupPlan(
+            field_id=field_id,
+            kind=kind,
+            announced_on=announced_on,
+            expected_start=expected_start,
+            started=started,
+            plateau_kboe_d=float(plateau) if plateau is not None else None,
+            ramp_months=ramp_months,
+        )
+        for field_id, kind, announced_on, expected_start, started, plateau, ramp_months in (
+            conn.execute(
+                """
+                select f.field_id, p.kind, p.announced_on, p.expected_start, p.started,
+                       p.plateau_kboe_d, p.ramp_months
+                from marts.field_startup_plans as p
+                join marts.dim_field as f on f.name = p.field_name
+                order by p.announced_on, f.field_id
+                """
+            )
+        )
+    ]
     return Inputs(
+        startups=startups,
         latest_month=max(max(v) for v in field_volumes.values()),
         field_volumes=dict(field_volumes),
         group_volumes=dict(group_volumes),
@@ -212,6 +263,51 @@ def existing_backtests(conn: psycopg.Connection, model_version: str) -> set[tupl
         (model_version,),
     )
     return {(group_id, quarter_start) for group_id, quarter_start in rows}
+
+
+ReplayKey = tuple[str, date, str]
+"""Company group, quarter start and the digest of the numbers a replay used."""
+
+
+def load_replays(
+    conn: psycopg.Connection, model_version: str, field_model_version: str
+) -> dict[ReplayKey, QuarterNowcast]:
+    """Replays stored by earlier runs of these model versions, by what they were computed from."""
+    rows = conn.execute(
+        "select group_id, quarter_start, data_sha256, data_through, months_in_data,"
+        " value_kboe_d, lo, hi from ml.nowcast_replays"
+        " where model_version = %s and field_model_version = %s",
+        (model_version, field_model_version),
+    )
+    return {
+        (group_id, quarter_start, digest): QuarterNowcast(
+            group_id=group_id,
+            quarter=Quarter(quarter_start),
+            data_through=data_through,
+            months_in_data=months_in_data,
+            value_kboe_d=value,
+            lo=lo,
+            hi=hi,
+        )
+        for group_id, quarter_start, digest, data_through, months_in_data, value, lo, hi in rows
+    }
+
+
+def replay_row(
+    digest: str, result: QuarterNowcast, model_version: str, field_model_version: str
+) -> dict[str, Any]:
+    return {
+        "group_id": result.group_id,
+        "quarter_start": result.quarter.start,
+        "data_sha256": digest,
+        "model_version": model_version,
+        "field_model_version": field_model_version,
+        "data_through": result.data_through,
+        "months_in_data": result.months_in_data,
+        "value_kboe_d": result.value_kboe_d,
+        "lo": result.lo,
+        "hi": result.hi,
+    }
 
 
 def existing_input_hashes(conn: psycopg.Connection) -> set[str]:

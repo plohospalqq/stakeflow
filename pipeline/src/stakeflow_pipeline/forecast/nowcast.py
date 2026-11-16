@@ -32,7 +32,7 @@ import numpy as np
 from stakeflow_pipeline.forecast.field_model import INTERVAL, FieldForecast
 from stakeflow_pipeline.forecast.periods import Quarter, add_months, days_in_month
 
-MODEL_VERSION = "nowcast-1.1.0"
+MODEL_VERSION = "nowcast-1.2.0"
 BBL_PER_SM3 = 6.2898
 OPEN_END = date(9999, 12, 31)
 

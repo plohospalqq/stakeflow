@@ -44,3 +44,8 @@ def test_widen_scales_both_sides_and_keeps_the_centre():
     assert calibration.widen(90.0, 100.0, 110.0, 1.0) == pytest.approx((90.0, 110.0))
     # The widened range holds exactly the actuals that score within the factor
     assert calibration.score(hi, 90.0, 100.0, 110.0) == pytest.approx(2.0)
+
+
+def test_a_lower_bound_of_zero_stays_zero_while_the_upper_side_widens():
+    lo, hi = calibration.widen(0.0, 100.0, 110.0, 2.0)
+    assert lo == 0.0 and hi == pytest.approx(121.0)

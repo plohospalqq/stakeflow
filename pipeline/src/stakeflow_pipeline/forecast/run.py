@@ -3,9 +3,11 @@
     stakeflow-forecast                              # live quarter + backfill backtests
     stakeflow-forecast --quarter 2026Q4 --no-backfill   # what the quarter-end workflow runs
 
-Every run first replays the quarters since 2020 to learn how wide the range must be
-(calibration.py), about four minutes on the full Sodir history; `--calibrate-from 2025Q1`
-shortens that where the numbers do not matter (CI).
+Every run replays the quarters since 2020 to learn how wide the range must be
+(calibration.py). That takes about four minutes on the full Sodir history the first time; the
+replays are stored and reused for as long as the numbers they used and the model versions stay
+the same. `--calibrate-from 2025Q1` shortens it on a fresh database where the numbers do not
+matter (CI).
 
 Reads the marts (and raw.ingestion_runs for snapshot ids), writes the `ml` schema in one
 transaction. Run dbt's `tag:ml` models afterwards to refresh what the API serves.
@@ -15,7 +17,7 @@ import argparse
 import sys
 import uuid
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -23,7 +25,7 @@ from typing import Any
 import numpy as np
 import psycopg
 
-from stakeflow_pipeline.forecast import calibration, field_model, nowcast, store
+from stakeflow_pipeline.forecast import calibration, field_model, nowcast, startups, store
 from stakeflow_pipeline.forecast.field_model import FieldBacktest, FieldForecast, FieldSeries
 from stakeflow_pipeline.forecast.hashing import sha256_hex
 from stakeflow_pipeline.forecast.periods import (
@@ -33,7 +35,7 @@ from stakeflow_pipeline.forecast.periods import (
     months_between,
 )
 from stakeflow_pipeline.forecast.predictions import Kind, Prediction
-from stakeflow_pipeline.forecast.store import Inputs
+from stakeflow_pipeline.forecast.store import Inputs, ReplayKey
 from stakeflow_pipeline.settings import database_conninfo
 
 BACKFILL_FROM = Quarter(date(2023, 1, 1))
@@ -57,6 +59,9 @@ class RunReport:
     backtest: dict[str, float | int | None]
     range_factor: float = 1.0
     range_scores: int = 0
+    field_range_factor: float = 1.0
+    quarters_refitted: int = 0
+    quarters_reused: int = 0
     live: list[Prediction] = field(default_factory=list)
     backtests: list[Prediction] = field(default_factory=list)
 
@@ -105,9 +110,20 @@ class RawQuarter:
 
     quarter: Quarter
     data_through: date
+    as_of: date
     results: dict[str, nowcast.QuarterNowcast]
     series: dict[int, FieldSeries]
     shares: dict[str, dict[tuple[int, date], float]]
+
+
+def quarter_shares(
+    inputs: Inputs, quarter: Quarter, as_of: date
+) -> dict[str, dict[tuple[int, date], float]]:
+    """Each focus group's day-weighted field shares in the quarter, as known on `as_of`."""
+    return {
+        group: nowcast.group_shares(inputs.ownership, group, quarter.months, known_at=as_of)
+        for group in inputs.focus_groups
+    }
 
 
 def simulate_quarter(
@@ -120,10 +136,7 @@ def simulate_quarter(
     """One nowcast per focus group. Fits the fields itself unless `forecasts` covers them."""
     series = field_series(inputs, data_through)
     horizon = nowcast.months_needed(quarter, data_through)
-    shares = {
-        group: nowcast.group_shares(inputs.ownership, group, quarter.months, known_at=as_of)
-        for group in inputs.focus_groups
-    }
+    shares = quarter_shares(inputs, quarter, as_of)
     if forecasts is None:
         needed = {fid for s in shares.values() for (fid, m) in s if m > data_through}
         forecasts = {
@@ -131,6 +144,15 @@ def simulate_quarter(
             for fid in sorted(needed)
             if fid in series and horizon > 0
         }
+    # Production that is announced but not in the data yet, as known on the freeze date
+    forecasts = startups.apply_plans(
+        startups.plans_known(inputs.startups, as_of),
+        forecasts,
+        series,
+        data_through,
+        [add_months(data_through, k) for k in range(1, horizon + 1)],
+        draws=field_model.DRAWS,
+    )
     results = {
         group: nowcast.nowcast_quarter(
             group,
@@ -143,7 +165,7 @@ def simulate_quarter(
         )
         for group in inputs.focus_groups
     }
-    return RawQuarter(quarter, data_through, results, series, shares)
+    return RawQuarter(quarter, data_through, as_of, results, series, shares)
 
 
 def backtest_data_through(inputs: Inputs, quarter: Quarter) -> date:
@@ -161,26 +183,57 @@ def attributed_kboe_d(inputs: Inputs, group_id: str, quarter: Quarter) -> float:
 class RangeCalibrator:
     """How much wider the simulated range must be, learned from quarters already known.
 
-    Past quarters are replayed as backtests (once per run, then reused for every prediction and
-    for the backtests that get stored), and each is scored in half-widths of its own range. A
-    prediction only learns from quarters whose three months were in the data it was frozen
-    with, so a backtest never sees its own future.
+    Past quarters are replayed as backtests (once, then reused for every prediction and for the
+    backtests that get stored), and each is scored in half-widths of its own range. A prediction
+    only learns from quarters whose three months were in the data it was frozen with, so a
+    backtest never sees its own future.
+
+    Replaying means refitting every field for every quarter, minutes of work whose result only
+    changes when the numbers do. `stored` holds the replays of earlier runs by the digest of
+    the numbers they used; a quarter found there is not refitted, and `fresh` collects the ones
+    that were, for the run to store.
     """
 
-    def __init__(self, inputs: Inputs, first: Quarter = CALIBRATION_FROM) -> None:
+    def __init__(
+        self,
+        inputs: Inputs,
+        first: Quarter = CALIBRATION_FROM,
+        stored: Mapping[ReplayKey, nowcast.QuarterNowcast] | None = None,
+    ) -> None:
         self._inputs = inputs
         self._first = first
+        self._stored = stored or {}
         self._replays: dict[Quarter, RawQuarter] = {}
+        self.fresh: dict[ReplayKey, nowcast.QuarterNowcast] = {}
+        self.reused = 0
 
     def backtest(self, quarter: Quarter) -> RawQuarter:
         if quarter not in self._replays:
-            self._replays[quarter] = simulate_quarter(
-                self._inputs,
-                quarter,
-                backtest_data_through(self._inputs, quarter),
-                as_of=quarter.end,
-            )
+            self._replays[quarter] = self._replay(quarter)
         return self._replays[quarter]
+
+    def _replay(self, quarter: Quarter) -> RawQuarter:
+        inputs, as_of = self._inputs, quarter.end
+        data_through = backtest_data_through(inputs, quarter)
+        series = field_series(inputs, data_through)
+        shares = quarter_shares(inputs, quarter, as_of)
+        keys: dict[str, ReplayKey] = {
+            group: (
+                group,
+                quarter.start,
+                input_manifest(
+                    "backtest", group, quarter, data_through, inputs, series, shares[group], as_of
+                )["data_sha256"],
+            )
+            for group in inputs.focus_groups
+        }
+        if all(key in self._stored for key in keys.values()):
+            results = {group: self._stored[key] for group, key in keys.items()}
+            self.reused += 1
+            return RawQuarter(quarter, data_through, as_of, results, series, shares)
+        raw = simulate_quarter(inputs, quarter, data_through, as_of=as_of)
+        self.fresh.update({keys[group]: result for group, result in raw.results.items()})
+        return raw
 
     def scores(self, data_through: date) -> list[float]:
         """Scores of every quarter from `first` whose actual was known with `data_through`."""
@@ -211,7 +264,14 @@ def predict_quarter(
     for group, result in raw.results.items():
         lo, hi = calibration.widen(result.lo, result.value_kboe_d, result.hi, widen_by)
         manifest = input_manifest(
-            kind, group, raw.quarter, raw.data_through, inputs, raw.series, raw.shares[group]
+            kind,
+            group,
+            raw.quarter,
+            raw.data_through,
+            inputs,
+            raw.series,
+            raw.shares[group],
+            raw.as_of,
         )
         manifest["range_calibration"] = {"factor": round(widen_by, 4), "scores": len(scores)}
         predictions.append(
@@ -235,10 +295,13 @@ def input_manifest(
     inputs: Inputs,
     series: dict[int, FieldSeries],
     shares: dict[tuple[int, date], float],
+    as_of: date,
 ) -> dict[str, Any]:
     """What `input_hash` commits to: versions, snapshot ids and a digest of the numbers used."""
     forecast_shares = {k: s for k, s in shares.items() if k[1] > data_through and s > 0}
     used = sorted({fid for fid, _ in forecast_shares if fid in series})
+    held = {fid for fid, _ in forecast_shares}
+    plans = startups.plans_known(inputs.startups, as_of)
     observed = inputs.group_volumes.get(group_id, {})
     data = {
         "observed_oe_sm3": {
@@ -256,6 +319,7 @@ def input_manifest(
         "shares": {
             f"{fid}:{m.isoformat()}": round(s, 8) for (fid, m), s in sorted(forecast_shares.items())
         },
+        "startup_plans": [plans[fid].manifest() for fid in sorted(plans) if fid in held],
     }
     return {
         "model_version": nowcast.MODEL_VERSION,
@@ -303,21 +367,40 @@ def model_card_row(run_id: str, fc: FieldForecast, bt: FieldBacktest | None) -> 
     }
 
 
-def forecast_rows(run_id: str, fc: FieldForecast) -> list[dict[str, Any]]:
+def forecast_rows(run_id: str, fc: FieldForecast, widen_by: float = 1.0) -> list[dict[str, Any]]:
+    """The published monthly range: the simulated p10 and p90, `widen_by` times as wide."""
     if fc.status is field_model.Status.SHUT_DOWN:
         return []
-    p10, p50, p90 = fc.quantiles()
-    return [
-        {
-            "run_id": run_id,
-            "field_id": fc.field_id,
-            "month": month,
-            "p10_oe_sm3": float(lo),
-            "p50_oe_sm3": float(mid),
-            "p90_oe_sm3": float(hi),
-        }
-        for month, lo, mid, hi in zip(fc.months, p10, p50, p90, strict=True)
-    ]
+    rows = []
+    for month, lo, mid, hi in zip(fc.months, *fc.quantiles(), strict=True):
+        p10, p90 = calibration.widen(float(lo), float(mid), float(hi), widen_by)
+        rows.append(
+            {
+                "run_id": run_id,
+                "field_id": fc.field_id,
+                "month": month,
+                "p10_oe_sm3": p10,
+                "p50_oe_sm3": float(mid),
+                "p90_oe_sm3": p90,
+            }
+        )
+    return rows
+
+
+def field_range_factors(inputs: Inputs, backtests: Iterable[FieldBacktest]) -> tuple[float, float]:
+    """How much wider a field's monthly range must be: (for the forecast, for the backtest).
+
+    The forecast learns from the newest 12-month holdout, the one the model cards report. That
+    holdout cannot judge a factor learned on itself, so it is judged with the factor of the
+    holdout before it. Measured that way on three consecutive holdouts (2024, 2025, 2026) the
+    widened range held 76%, 84% and 81% of field-months, the simulated one 60%, 68% and 68%.
+    One factor for all fields and horizons: per horizon or per status did no better.
+    """
+    for_forecast = calibration.factor([s for bt in backtests for s in bt.scores()])
+    earlier = field_series(inputs, add_months(inputs.latest_month, -field_model.BACKTEST_MONTHS))
+    previous = (field_model.backtest(s) for s in earlier.values())
+    for_backtest = calibration.factor([s for bt in previous if bt for s in bt.scores()])
+    return for_forecast, for_backtest
 
 
 def run_forecasts(
@@ -336,6 +419,7 @@ def run_forecasts(
     store.ensure_tables(conn)
     inputs = store.load_inputs(conn)
     known_hashes = store.existing_input_hashes(conn)
+    stored_replays = store.load_replays(conn, nowcast.MODEL_VERSION, field_model.MODEL_VERSION)
     done = store.existing_backtests(conn, nowcast.MODEL_VERSION)
     # Commit the DDL and end the read transaction: the fitting below takes minutes and must not
     # hold locks on the ml tables meanwhile. All writes happen in one transaction at the end.
@@ -348,10 +432,12 @@ def run_forecasts(
 
     series = field_series(inputs, inputs.latest_month)
     forecasts = {fid: field_model.forecast(s) for fid, s in series.items()}
-    backtests = {fid: bt for fid, s in series.items() if (bt := field_model.backtest(s))}
+    simulated = {fid: bt for fid, s in series.items() if (bt := field_model.backtest(s))}
+    field_range, field_range_backtest = field_range_factors(inputs, simulated.values())
+    backtests = {fid: bt.widened(field_range_backtest) for fid, bt in simulated.items()}
     summary = summarize_backtests(backtests.values())
 
-    calibrator = RangeCalibrator(inputs, first=calibrate_from)
+    calibrator = RangeCalibrator(inputs, first=calibrate_from, stored=stored_replays)
     live_scores = calibrator.scores(inputs.latest_month)
     live = predict_quarter(
         inputs,
@@ -395,6 +481,8 @@ def run_forecasts(
                     "params": run_params()
                     | {
                         "range_calibrated_from": calibrate_from.label,
+                        "field_range_factor": round(field_range, 4),
+                        "field_range_factor_backtest": round(field_range_backtest, 4),
                         "range_factor": round(calibration.factor(live_scores), 4),
                         "range_scores": len(live_scores),
                     },
@@ -409,7 +497,7 @@ def run_forecasts(
         store.insert_rows(
             conn,
             "field_forecast",
-            [row for fc in forecasts.values() for row in forecast_rows(run_id, fc)],
+            [row for fc in forecasts.values() for row in forecast_rows(run_id, fc, field_range)],
         )
         store.insert_rows(
             conn,
@@ -417,6 +505,15 @@ def run_forecasts(
             [model_card_row(run_id, fc, backtests.get(fid)) for fid, fc in forecasts.items()],
         )
         store.insert_rows(conn, "predictions", [p.db_row(run_id) for p in live + replayed])
+        store.insert_rows(
+            conn,
+            "nowcast_replays",
+            [
+                store.replay_row(digest, result, nowcast.MODEL_VERSION, field_model.MODEL_VERSION)
+                for (_, _, digest), result in calibrator.fresh.items()
+                if (result.group_id, result.quarter.start, digest) not in stored_replays
+            ],
+        )
 
     return RunReport(
         run_id=run_id,
@@ -424,6 +521,9 @@ def run_forecasts(
         statuses=Counter(str(f.status) for f in forecasts.values()),
         backtest=summary,
         range_factor=calibration.factor(live_scores),
+        field_range_factor=field_range,
+        quarters_refitted=len({q for _, q, _ in calibrator.fresh}),
+        quarters_reused=calibrator.reused,
         range_scores=len(live_scores),
         live=live,
         backtests=replayed,
@@ -477,9 +577,14 @@ def main(argv: list[str] | None = None) -> int:
     print("fields: " + ", ".join(f"{k} {v}" for k, v in sorted(report.statuses.items())))
     for key, value in report.backtest.items():
         print(f"  {key:<24} {value:.2f}" if isinstance(value, float) else f"  {key:<24} {value}")
+    print(f"field ranges: x{report.field_range_factor:.2f} wider than simulated")
     print(
         f"range: x{report.range_factor:.2f} wider than simulated"
         f" (80th percentile of {report.range_scores} scored quarters)"
+    )
+    print(
+        f"calibration replay: {report.quarters_refitted} quarters refitted,"
+        f" {report.quarters_reused} reused from earlier runs"
     )
     for p in report.live + report.backtests:
         print(

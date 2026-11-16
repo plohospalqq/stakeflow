@@ -25,7 +25,11 @@ backtests (five 12-month holdouts ending Dec 2024 to Aug 2026, ~95 fields each):
 - Level drift: a random walk on top of the bootstrap, sized from the field's own history
   (see `_drift_sigma`). Raised real-data coverage of the 80% range from ~60% to ~70%.
 
-Uncertainty: residual block bootstrap with refit (see `_bootstrap_arps`).
+Uncertainty: residual block bootstrap with refit (see `_bootstrap_arps`). On real fields that
+range is too narrow (new wells, tie-backs and restarts are in no decline curve): it held 60-68%
+of held-out months. The published p10 and p90 are therefore widened by a factor learned from a
+12-month holdout (run.py, calibration.py); the draws themselves, which the company nowcast
+sums, are left as simulated.
 
 Quantiles use the statistical convention: p10 is the low case, p90 the high case (the reverse
 of the reserves convention, where P90 is the conservative number).
@@ -37,12 +41,12 @@ from enum import StrEnum
 
 import numpy as np
 
-from stakeflow_pipeline.forecast import arps
+from stakeflow_pipeline.forecast import arps, calibration
 from stakeflow_pipeline.forecast.arps import ArpsParams, FloatArray
 from stakeflow_pipeline.forecast.periods import add_months, days_in_month
 
 # Bump on any change that can move a number: predictions record the version they came from
-MODEL_VERSION = "arps-1.1.0"
+MODEL_VERSION = "arps-1.2.0"
 
 HORIZON_MONTHS = 36
 DRAWS = 200
@@ -155,6 +159,24 @@ class FieldBacktest:
     @property
     def _scored(self) -> FloatArray:
         return self.actual > 0
+
+    def widened(self, by: float) -> "FieldBacktest":
+        """The same backtest judged with its range `by` times as wide (calibration.py)."""
+        bounds = [
+            calibration.widen(float(lo), float(mid), float(hi), by)
+            for lo, mid, hi in zip(self.p10, self.p50, self.p90, strict=True)
+        ]
+        return replace(
+            self, p10=np.array([b[0] for b in bounds]), p90=np.array([b[1] for b in bounds])
+        )
+
+    def scores(self) -> list[float]:
+        """Each scored month's distance from the centre, in half-widths of its own range."""
+        values = (
+            calibration.score(float(a), float(lo), float(mid), float(hi))
+            for a, lo, mid, hi in zip(self.actual, self.p10, self.p50, self.p90, strict=True)
+        )
+        return [v for v in values if v is not None]
 
     def mape_pct(self) -> float:
         return _mape(self.p50, self.actual)

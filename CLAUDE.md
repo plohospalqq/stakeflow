@@ -67,6 +67,10 @@ More commands get added here as each phase step lands.
 - **Plain-language layer:** every screen must make sense to someone who knows nothing about
   oil and gas (what it means in money, homes heated, how long a field lasts).
 - **Languages:** English, Ukrainian, Norwegian (Bokmål).
+- Start-up plans (`pipeline/dbt/seeds/field_startup_plans.csv`) are copied by hand from what
+  operators announce, one row per announcement with its date and source. Append rows, never
+  edit old ones: a backtest uses only the rows announced before its freeze date. Only enter a
+  plateau rate that a source states.
 - Nowcast scope is set by `docs/nowcast-feasibility.md` (companies publish production at
   T+12/14, Sodir field data lands at T+40–69).
 - LLM endpoints (`POST /ask`, `POST /scenarios/parse`) answer 503 without `ANTHROPIC_API_KEY`.
