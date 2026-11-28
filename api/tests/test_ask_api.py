@@ -52,7 +52,11 @@ def test_status_says_why_ask_is_off_without_asking_anything(api, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert api.get("/ask/status").json()["code"] == "reader_not_configured"
 
+    # Configured means the settings are there; nothing connects, so any host will do (CI's API
+    # job has no database and no POSTGRES_* variables)
     monkeypatch.setenv("STAKEFLOW_READER_PASSWORD", "reader")
+    for name, value in {"POSTGRES_HOST": "db", "POSTGRES_PORT": "5432", "POSTGRES_DB": "x"}.items():
+        monkeypatch.setenv(name, value)
     assert api.get("/ask/status").json() == {"available": True, "code": None}
 
 
