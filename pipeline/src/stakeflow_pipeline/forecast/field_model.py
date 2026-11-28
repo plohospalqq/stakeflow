@@ -46,7 +46,7 @@ from stakeflow_pipeline.forecast.arps import ArpsParams, FloatArray
 from stakeflow_pipeline.forecast.periods import add_months, days_in_month
 
 # Bump on any change that can move a number: predictions record the version they came from
-MODEL_VERSION = "arps-1.2.0"
+MODEL_VERSION = "arps-1.2.1"
 
 HORIZON_MONTHS = 36
 DRAWS = 200
@@ -70,6 +70,8 @@ SEASONAL_YEARS = 5
 DRIFT_MONTHS = 60
 DRIFT_DEFAULT = 0.02  # per month, when the history is too short to measure
 DRIFT_MAX = 0.08  # per month: caps ramp-ups, whose history is all "drift"
+# A young field's noise is only measured from this many full months (its first is partial)
+YOUNG_NOISE_MONTHS = 4
 
 # Backtest and its baseline
 NAIVE_MONTHS = 3
@@ -414,24 +416,40 @@ def _anchor(log_residuals: FloatArray) -> float:
 def _held_noise(rates: FloatArray, status: Status) -> FloatArray:
     """Month-to-month log noise of a field that is held at a level instead of fitted.
 
-    Deviations from the median: a single outage month must not shift the centre. Except in the
-    first year: the whole history is a climb, so deviations from its median are the ramp-up
-    itself, and replaying them as noise sent the forecast back down the ramp. There the noise
-    is measured around a 3-month rolling median, which follows the climb.
+    Deviations from the median: a single outage month must not shift the centre.
+
+    A field in its first year is different. Its first month is almost always partial (it starts
+    mid-month), and the rest is a climb, so neither is noise: around the plain median the climb
+    sent the forecast back down the ramp, and a partial first month next to a full one (Ørn,
+    Aug-Sep 2026: 7 then 3,000 Sm³ a day) put it at 80 times its rate. So the first month is left
+    out, the noise is measured around a 3-month rolling median, and with fewer than
+    YOUNG_NOISE_MONTHS full months there is none: the level drift alone makes the range.
     """
     positive = rates[rates > 0]
+    if status is Status.TOO_SHORT:
+        full_months = positive[1:]
+        if full_months.size < YOUNG_NOISE_MONTHS:
+            return np.zeros(1)
+        logs = np.log(full_months)
+        noise = logs - rolling_median(logs, 3)
+        # Centred, so the noise widens the range without moving the level it is held at
+        return noise - np.median(noise)
     if positive.size < 2:
         return np.zeros(1)
     logs = np.log(positive)
-    centre = rolling_median(logs, 3) if status is Status.TOO_SHORT else np.median(logs)
-    return logs - centre
+    return logs - np.median(logs)
 
 
 def _block_resample(
     resid: FloatArray, size: int, draws: int, rng: np.random.Generator
 ) -> FloatArray:
-    """Moving-block bootstrap: `draws` series of `size`, stitched from blocks of `resid`."""
-    block = min(BLOCK_MONTHS, resid.size)
+    """Moving-block bootstrap: `draws` series of `size`, stitched from blocks of `resid`.
+
+    Blocks are at most half the series, so there are always several to choose from: a 6-month
+    block in 7 months of history can only start in two places, and then every draw opens with
+    the same one or two months.
+    """
+    block = min(BLOCK_MONTHS, max(1, resid.size // 2))
     blocks = -(-size // block)
     starts = rng.integers(0, resid.size - block + 1, size=(draws, blocks))
     idx = (starts[:, :, None] + np.arange(block)).reshape(draws, -1)[:, :size]

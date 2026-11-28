@@ -69,6 +69,18 @@ def test_a_field_in_its_first_year_is_held_at_its_best_recent_month():
     assert (p50 / days).mean() > ramp[-3:].mean()
 
 
+def test_a_field_two_months_old_is_not_blown_up_by_its_partial_first_month():
+    # Ørn, data through Sep 2026: a few days of production in August, then a real month. The
+    # jump from almost nothing is the start-up, not month-to-month noise; read as noise it put
+    # the field at 80 times its September rate.
+    forecast = field_model.forecast(series_from_rates(np.array([7.0, 3000.0])), horizon=3)
+    assert forecast.status is Status.TOO_SHORT
+    p10, p50, p90 = forecast.quantiles()
+    rate = p50 / np.array([days_in_month(m) for m in forecast.months])
+    assert rate == pytest.approx(3000.0, rel=0.15)
+    assert np.all(p90 / p50 < 1.5) and np.all(p10 / p50 > 0.6)
+
+
 def test_shut_down_fields_forecast_zero():
     forecast = field_model.forecast(series_from_rates(np.r_[np.full(40, 500.0), np.zeros(3)]))
     assert forecast.status is Status.SHUT_DOWN
