@@ -30,11 +30,11 @@ served by the API and shown in the app.
 - **The question.** Norway publishes what every field produces each month; nobody publishes what
   each *company* gets out of it. Stakeflow joins the field data to the day-by-day ownership
   history (deals, mergers, unitised fields) and answers that.
-- **Does it hold up?** Against what the companies report themselves, over 14 quarters: 0.72%
-  apart for Aker BP, 0.22% for Equinor's Norway segment, 3.8% for Vår Energi, whose figures
+- **Does it hold up?** Against what the companies report themselves, over 15 quarters: 0.75%
+  apart for Aker BP, 0.26% for Equinor's Norway segment, 3.6% for Vår Energi, whose figures
   include fuel gas it burns rather than sells ([below](#results-so-far)).
 - **Forecasts with a public record.** A quarterly production nowcast per company, backtested on
-  45 quarters with only the data that existed at the time: 3.6% error against 5.4% for "same
+  45 quarters with only the data that existed at the time: 3.5% error against 5.4% for "same
   as last quarter" (4.4% without the hand-kept start-up plans, which so far cover two fields),
   and the 80% range holds 40 of 45. At each quarter end a GitHub Action commits the prediction
   with its hashes, before the company reports. The first live one is scored in January 2027.
@@ -49,15 +49,16 @@ served by the API and shown in the app.
 ## Results so far
 
 Production attributed from public Sodir data reconciles with what the companies themselves
-report, closely: within 1% for Aker BP and Equinor's Norway segment, over 14 complete quarters:
+report, closely: within 1% for Aker BP and Equinor's Norway segment, over 15 complete quarters
+(Sodir data through September 2026):
 
 | Company | Complete quarters compared | Mean absolute gap | Bias |
 |---|---:|---:|---:|
-| Equinor (E&P Norway segment) | 14 | 0.22% | +0.15% |
-| Aker BP | 14 | 0.72% | −0.72% |
-| Vår Energi | 14 | 3.8% | −3.8% |
+| Equinor (E&P Norway segment) | 15 | 0.26% | +0.08% |
+| Aker BP | 15 | 0.75% | −0.75% |
+| Vår Energi | 15 | 3.6% | −3.6% |
 
-Example: Aker BP Q2 2026, 380.8 kboe/d from Sodir vs 383.6 reported (−0.74%).
+Example: Aker BP Q3 2026, 369.9 kboe/d from Sodir vs 374.3 reported (−1.2%).
 
 Reported figures come from the companies' trading updates (sources in
 [`reported_quarterly_production.csv`](pipeline/dbt/seeds/reported_quarterly_production.csv)).
@@ -73,9 +74,9 @@ first figure each company published and against the simple guess "same as last q
 
 | Company | Model error | Simple guess | Comment |
 |---|---:|---:|---|
-| Aker BP | **2.8%** | 3.5% | model better |
+| Aker BP | **2.7%** | 3.5% | model better |
 | Equinor (E&P Norway) | **2.7%** | 4.7% | model better |
-| Vår Energi | **5.2%** | 8.1% | model better; was 9.1% before start-ups were handled (below) |
+| Vår Energi | **5.0%** | 8.1% | model better; was 9.1% before start-ups were handled (below) |
 
 The 80% range held the published figure in 40 of the 45 quarters (89%). As simulated it was too
 narrow (62%: the model treats field errors as independent, and they are not), so each range is

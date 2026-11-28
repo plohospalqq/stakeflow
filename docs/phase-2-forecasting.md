@@ -1,6 +1,6 @@
 # Phase 2: field forecasts, quarterly nowcasts, the prediction log
 
-Status: built 2026-11-09, revised 2026-11-16 (model `arps-1.2.0`, nowcast `nowcast-1.2.0`:
+Status: built 2026-11-09, revised 2026-11-16 (model `arps-1.2.1`, nowcast `nowcast-1.2.1`:
 calibrated ranges for quarters and fields, fields in their first year held at their best recent
 month, announced start-ups in the nowcast, the start-up watchlist). Scope follows
 [`nowcast-feasibility.md`](nowcast-feasibility.md): companies publish quarterly production
@@ -73,7 +73,7 @@ needs all of them; only fields in an established decline get an Arps curve.
   better (27%). Their month-to-month noise is measured around a 3-month rolling median: around
   the plain median the "noise" was the ramp-up itself, and replaying it sent the forecast back
   down the ramp.
-- **Calibrated range (`arps-1.2.0`):** on real fields the simulated range held 60-68% of
+- **Calibrated range (`arps-1.2.0`, unchanged in 1.2.1):** on real fields the simulated range held 60-68% of
   held-out months, so the published p10 and p90 are widened the same way as the quarterly
   range below: every field-month of a 12-month holdout is scored in half-widths of its own
   range, and the range is scaled by the 80th percentile of the scores. The forecast uses the
@@ -83,6 +83,13 @@ needs all of them; only fields in an established decline get an Arps curve.
   the widened range held 76%, 84% and 81% of field-months. One factor for all fields and
   horizons: per horizon or per status did no better. The simulated draws, which the company
   nowcast sums, are not touched.
+- **A field's first months (`arps-1.2.1`):** its first month is left out of the noise (it is
+  almost always partial: the field starts mid-month), and below 4 full months there is no
+  resampled noise at all, only the level drift. Before that, Ørn (7 Sm³ a day in August 2026,
+  3,000 in September) had its start-up read as noise and was forecast at 80 times its rate,
+  which lifted Aker BP's live Q4 2026 estimate from about 370 to 546 kboe/d on the public demo.
+  A dbt test now stops any live estimate more than 35% from the company's latest complete
+  quarter before it is published or frozen (`assert_live_nowcast_plausible`).
 - **Backtest:** refit without the last 12 months, compare with what happened, next to the
   naive baseline (last 3 months held flat). Stored per field (model card) and overall
   (`ml.model_runs`).
@@ -234,7 +241,8 @@ What each change did, on the same 45 quarters:
 | `nowcast-1.0.0` | 5.30% | 62% | 4.68% | 67% | 12.5% |
 | + first-year fields at their best recent month | 4.60% | 73% | 3.94% | 76% | 12.2% |
 | + calibrated range (`nowcast-1.1.0`) | 4.60% | 82% | 3.94% | 90% | 17.1% |
-| + announced start-ups (`nowcast-1.2.0`, shipped) | **3.85%** | **89%** | **3.26%** | **95%** | 16.2% |
+| + announced start-ups (`nowcast-1.2.0`) | 3.85% | 89% | 3.26% | 95% | 16.2% |
+| + young-field fix (`nowcast-1.2.1`, shipped; Sodir data through Sep 2026) | **3.76%** | **89%** | **3.14%** | **93%** | 16.6% |
 
 The start-up plans change four quarters, all of 2025: the ones where Johan Castberg and the
 Balder redevelopment came on. Vår Energi, which holds 30% and 90% of them:
@@ -269,12 +277,12 @@ Aker BP's Q3 estimate was closer under the old first-year rule (377.2, +0.8%): S
 started, and holding it at its best month overshot this once. The rule is kept for what it does
 across 78 start-ups, not for one quarter.
 
-**Live, the open quarter (Q4 2026, made 2026-11-16, data through Aug 2026, 0 of 3 months in):**
-Aker BP 373.6 [345.6 - 401.6], Vår Energi 360.6 [338.1 - 382.7], Equinor (NCS only)
-1466.5 [1398.1 - 1524.3] kboe/d, ranges 1.02 times as wide as simulated. No plan with a
-published rate starts in this quarter. The quarter-end workflow freezes the official one on
-31 Dec; it was run once on a throwaway branch on 2026-11-16 (7 minutes, same numbers as the
-local run, hashes verify).
+**Live, the open quarter (Q4 2026, made 2026-11-28, data through Sep 2026, 0 of 3 months in):**
+Aker BP 376.1 [353.7 - 398.8], Vår Energi 366.1 [344.6 - 387.9], Equinor (NCS only)
+1444.9 [1386.3 - 1487.3] kboe/d; with 81 scored quarters the range needs no widening any more
+(factor 1.00). No plan with a published rate starts in this quarter. The quarter-end workflow
+freezes the official one on 31 Dec; it was run once on a throwaway branch on 2026-11-16
+(7 minutes, same numbers as the local run, hashes verify).
 
 ## Start-up watchlist (`marts.fct_field_startups`, `GET /startups`)
 
