@@ -109,3 +109,19 @@ def test_summary_adds_up_and_matches_fields(client):
     assert [f["boePerDay"] for f in s["topFields"]] == sorted(
         (f["boePerDay"] for f in s["topFields"]), reverse=True
     )
+
+
+def test_a_missing_mart_is_a_503_not_a_500(client, monkeypatch):
+    # What a client sees while a refresh has dropped a view (CASCADE) and not yet rebuilt it
+    from psycopg.errors import UndefinedTable
+
+    from stakeflow_api.routers import anomalies
+
+    def gone(*args, **kwargs):
+        raise UndefinedTable('relation "marts.fct_anomalies" does not exist')
+
+    monkeypatch.setattr(anomalies, "fetch_all", gone)
+    response = client.get("/anomalies")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "60"
+    assert "rebuilt" in response.json()["detail"]

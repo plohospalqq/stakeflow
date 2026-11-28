@@ -7,8 +7,10 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from psycopg.errors import UndefinedTable
 
 from stakeflow_api.caching import not_modified
 from stakeflow_api.db import make_pool
@@ -48,6 +50,22 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(UndefinedTable)
+def rebuilding(_request: Request, _exc: UndefinedTable) -> JSONResponse:
+    """A mart that is not there yet, or not there right now, is a 503, not a 500.
+
+    Rebuilding a marts table drops the views over it (CASCADE) until the pipeline recreates
+    them, so for a minute of every Sodir refresh the anomaly and model views are gone. A client
+    should retry later; nothing is broken. Retry-After is a guess at that minute.
+    """
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "this data is being rebuilt; try again in a minute"},
+        headers={"Retry-After": "60"},
+    )
+
 
 # Registered before CORS so CORS stays the outer layer and also decorates the 304s
 app.middleware("http")(not_modified)
