@@ -4,7 +4,7 @@
 [![Live demo](https://github.com/plohospalqq/stakeflow/actions/workflows/pages.yml/badge.svg)](https://plohospalqq.github.io/stakeflow/)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB)
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6)
-![dbt tests](https://img.shields.io/badge/dbt%20tests-120-FF694B)
+![dbt tests](https://img.shields.io/badge/dbt%20tests-135-FF694B)
 [![Sodir data: NLOD](https://img.shields.io/badge/Sodir%20data-NLOD-2E7D32)](https://data.norge.no/nlod/en/2.0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -24,6 +24,27 @@ Built end to end as a data / ML engineering portfolio project: ingestion, orches
 dbt warehouse, a typed API and a web app, plus field forecasts, quarterly nowcasts with a public
 prediction log, anomaly detection, a share-price scenario model and a text-to-SQL agent, all
 served by the API and shown in the app.
+
+### At a glance
+
+- **The question.** Norway publishes what every field produces each month; nobody publishes what
+  each *company* gets out of it. Stakeflow joins the field data to the day-by-day ownership
+  history (deals, mergers, unitised fields) and answers that.
+- **Does it hold up?** Against what the companies report themselves, over 14 quarters: 0.72%
+  apart for Aker BP, 0.22% for Equinor's Norway segment, 3.8% for Vår Energi, whose figures
+  include fuel gas it burns rather than sells ([below](#results-so-far)).
+- **Forecasts with a public record.** A quarterly production nowcast per company, backtested on
+  45 quarters with only the data that existed at the time: 3.6% error against 5.4% for "same
+  as last quarter" (4.4% without the hand-kept start-up plans, which so far cover two fields),
+  and the 80% range holds 40 of 45. At each quarter end a GitHub Action commits the prediction
+  with its hashes, before the company reports. The first live one is scored in January 2027.
+- **Engineering.** Dagster + dbt on Postgres/PostGIS (append-only raw and model layers, ownership
+  as SCD2, 135 dbt tests), a typed FastAPI, a React/TypeScript app in English, Ukrainian and
+  Norwegian, about 1,000 automated tests including browser tests, and CI that rebuilds the
+  public demo from live Sodir data on every push.
+- **An LLM where it is safe.** Claude turns a question into one SQL query that is parsed,
+  restricted to the marts and run by a read-only role; every number in an answer comes from the
+  query's rows.
 
 ## Results so far
 
@@ -155,7 +176,7 @@ flowchart LR
         M{{daily: Brent, TTF, FX,<br/>share price files}} --> R
         R --> D[dbt build<br/>marts]
         D --> ML[Python: Arps forecasts,<br/>nowcasts, anomalies,<br/>scenario models]
-        ML --> D2[dbt build<br/>ml marts · 120 tests total]
+        ML --> D2[dbt build<br/>ml marts · 135 tests total]
     end
 
     Sodir -->|paged GeoJSON, WGS84| R
@@ -282,12 +303,13 @@ Frontend details: [`frontend/README.md`](frontend/README.md).
 | Sodir client | Paging, offsets, HTML and `{"error"}` responses with HTTP 200, endless-loop guard; recorded real responses, no network |
 | Raw store | Append-only snapshots, all-or-nothing load when the row count does not match Sodir |
 | Dagster | Code location loads; dbt models sit downstream of the raw assets; row-drop and freshness checks |
-| dbt (120 tests) | o.e. matches Sodir for every field-month; attributed volumes sum back to field volumes; shares cover 100% while a field is owned; no overlapping ownership intervals; valid geometries; "Equinor (NCS only)" label; keys and relationships |
-| Pipeline (139 tests) | Arps fit recovers known parameters; interval coverage on synthetic data; prediction hashes are deterministic and rows append-only; anomaly rule; OLS recovers known coefficients; market and Euronext parsers on recorded files |
-| API (423 tests) | Products add up to o.e.; boe/d formula; 404/422 on bad input; literal search; reconciliation; ownership history; GeoJSON; caching/304; the SQL guard (DDL, multi-statement, CTE scoping, function allow-list) and the read-only role; scenario contract and clamping; Ask and parsing against a mocked Claude |
-| Frontend (228 tests) | Unit maths (boe/d, Sm³), components, every route rendering on mocked data, the live-API mappers on real response shapes, which data is sample in which mode, URL safety, Ask answers never dead-end and only use real tables |
+| dbt (135 tests) | o.e. matches Sodir for every field-month; attributed volumes sum back to field volumes; shares cover 100% while a field is owned; no overlapping ownership intervals; valid geometries; "Equinor (NCS only)" label; keys and relationships |
+| Pipeline (161 tests) | Arps fit recovers known parameters; interval coverage on synthetic data; range calibration never looks ahead; start-up plans only count once announced; prediction hashes are deterministic and rows append-only; anomaly rule; OLS recovers known coefficients; market and Euronext parsers on recorded files |
+| API (428 tests) | Products add up to o.e.; boe/d formula; 404/422 on bad input; literal search; reconciliation; ownership history; GeoJSON; caching/304; the SQL guard (DDL, multi-statement, CTE scoping, function allow-list) and the read-only role; scenario contract and clamping; Ask and parsing against a mocked Claude |
+| Frontend (271 tests) | Unit maths (boe/d, Sm³), components, every route rendering on mocked data, the live-API mappers on real response shapes, which data is sample in which mode, URL safety, Ask answers never dead-end and only use real tables |
+| Browser (28 tests) | Playwright on the production build: every route at 1440 and 390 px renders, does not scroll sideways and leaves the console empty; a chart is painted and follows the controls; the map and its timeline; language chunks load on demand |
 | Live demo | `pages.yml` builds the warehouse from live Sodir data (offline snapshot as fallback), runs every dbt test, exports the API's responses and deploys the app plus dbt docs to GitHub Pages |
-| CI | All of the above on every push: lint and tests per project; the warehouse job builds the full dbt project from a 385 KiB offline Sodir snapshot in a PostGIS service; OpenAPI and generated TypeScript types must match; Docker images build |
+| CI | All of the above on every push: lint and tests per project; browser tests; the warehouse job builds the full dbt project from a 385 KiB offline Sodir snapshot in a PostGIS service; OpenAPI and generated TypeScript types must match; Docker images build |
 
 Before release the stack was also tested by hand from an empty database (`make reset && make up`),
 in a browser on every route (dark/light, 1440 px and 390 px, console clean, no horizontal
