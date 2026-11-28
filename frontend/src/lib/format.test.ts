@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MINUS,
   formatMonth,
+  formatMonthLong,
   formatMonthShort,
   formatPct,
   formatQuarter,
@@ -27,6 +28,11 @@ describe('format', () => {
     expect(formatMonth('2026-09-01')).toBe('Sep 2026');
     expect(formatMonthShort('2025-08-01')).toBe('Aug 25');
     expect(formatQuarter('2026-07-01')).toBe('Q3 2026');
+  });
+
+  it('spells September in full where months are long', () => {
+    // Some engines abbreviate it "Sept"; shortening that to "Sep" must not touch "September"
+    expect(formatMonthLong('2026-09-01')).toBe('September 2026');
   });
 
   it('formats UTC timestamps', () => {
